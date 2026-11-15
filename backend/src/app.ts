@@ -1,0 +1,41 @@
+import express, { Application, Request, Response, NextFunction } from 'express';
+import cors from 'cors';
+import 'dotenv/config'; // Maneja las variables de entorno automáticamente
+
+import healthRoutes from './routes/health.routes';
+import authRoutes from './routes/auth.routes';
+import productosRoutes from './routes/productos.routes';
+import motosRoutes from './routes/motos.routes';
+import { MantenimientoWorker } from './services/worker.service';
+import pedidosRoutes from './routes/pedidos.routes';
+import adminRoutes from './routes/admin.routes';
+import resenasRoutes from './routes/resenas.routes';
+
+const app: Application = express();
+
+// Middlewares Globales
+app.use(cors());
+app.use(express.json()); // Parseo de JSON en body
+
+// Iniciar el Worker en Segundo Plano (Mantenimiento PRO)
+MantenimientoWorker.iniciarWorker();
+
+// Rutas
+app.use('/api', healthRoutes);
+app.use('/api/auth', authRoutes);
+app.use('/api/productos', productosRoutes);
+app.use('/api/motos', motosRoutes);
+app.use('/api/pedidos', pedidosRoutes);
+app.use('/api/admin', adminRoutes);
+app.use('/api/productos/:id_producto/resenas', resenasRoutes);
+
+// Manejo Global de Errores
+app.use((err: any, req: Request, res: Response, next: NextFunction) => {
+  console.error(err.stack);
+  res.status(err.status || 500).json({
+    status: 'error',
+    message: err.message || 'Error interno del servidor',
+  });
+});
+
+export default app;

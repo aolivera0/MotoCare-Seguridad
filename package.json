@@ -1,0 +1,21 @@
+{
+  "name": "motocare",
+  "version": "1.0.0",
+  "description": "**Asignatura:** Ingeniería de Software II (Semestre 2026-I)   **Universidad:** Universidad Nacional de Colombia   **Profesores:** Ing. Liliana Marcela Olarte, M.Sc. | Ing. Carlos Andrés Sierra, M.Sc.",
+  "main": "index.js",
+  "scripts": {
+    "db:up": "sudo docker compose up -d",
+    "db:init": "cd backend && npm run db:init",
+    "db:seed": "cd backend && npm run db:seed",
+    "dev:backend": "cd backend && npm run dev",
+    "dev:frontend": "cd frontend && npm run dev",
+    "dev": "concurrently -c \"cyan.bold,blue.bold\" -n \"BACKEND,FRONTEND\" \"npm run dev:backend\" \"npm run dev:frontend\"",
+    "start": "npm run db:up && npm run dev"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "concurrently": "^9.2.4"
+  }
+}
