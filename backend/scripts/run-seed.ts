@@ -1,12 +1,11 @@
 import { Pool } from 'pg';
 import fs from 'fs';
 import path from 'path';
-import dotenv from 'dotenv';
+import { config } from '../src/config/env'; // RNF-01: misma validación que el servidor
 
-dotenv.config();
 
 const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
+  connectionString: config.DATABASE_URL,
 });
 
 async function runSeed() {

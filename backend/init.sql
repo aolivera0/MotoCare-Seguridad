@@ -1,4 +1,7 @@
 -- Script de inicialización de Base de Datos para MotoCare (PostgreSQL)
+-- Tablas de seguridad (migrations/001): se recrean después de init.sql
+DROP TABLE IF EXISTS "CodigoRespaldo" CASCADE;
+DROP TABLE IF EXISTS "TokenRecuperacion" CASCADE;
 DROP TABLE IF EXISTS "ResenaProducto" CASCADE;
 DROP TABLE IF EXISTS "ProductoCompatibilidad" CASCADE;
 DROP TABLE IF EXISTS "MantenimientoUsuario" CASCADE;

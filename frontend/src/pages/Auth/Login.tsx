@@ -1,7 +1,17 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import AuthLayout from '../../components/Layout/AuthLayout';
-import { login } from "../../services/auth.service";
+import {
+  login,
+  verificarSegundoFactor,
+  mensajeDeError,
+  type RespuestaLogin,
+  type UsuarioSesion,
+} from "../../services/auth.service";
+import ConfigurarDosPasos from '../../components/Seguridad/ConfigurarDosPasos';
+
+/** Pasos del inicio de sesión (RNF-14). */
+type Paso = 'credenciales' | 'codigo' | 'configurar';
 
 export default function Login() {
   const [correo, setCorreo] = useState('');
@@ -10,6 +20,38 @@ export default function Login() {
   const [error, setError] = useState('');
   const [cargando, setCargando] = useState(false);
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+
+  // --- RNF-14: estado del segundo factor -----------------------------------
+  const [paso, setPaso] = useState<Paso>('credenciales');
+  // El token temporal (5 min) vive SOLO en memoria: nunca en localStorage.
+  const [mfaToken, setMfaToken] = useState('');
+  const [codigo, setCodigo] = useState('');
+  const [usarRespaldo, setUsarRespaldo] = useState(false);
+
+  /** Guarda la sesión completa y redirige según el rol. */
+  const completarSesion = (token: string, usuario: UsuarioSesion) => {
+    // Guardar token y datos del usuario
+    localStorage.setItem('token', token);
+    localStorage.setItem('usuario', JSON.stringify(usuario));
+
+    // Redirigir según el rol
+    if (usuario.rol === 'Admin') {
+      navigate('/admin/dashboard');
+    } else if (usuario.rol === 'Vendedor') {
+      navigate('/vendedor/nuevo-producto');
+    } else {
+      navigate('/catalogo');
+    }
+  };
+
+  const volverAlInicio = (mensaje = '') => {
+    setPaso('credenciales');
+    setMfaToken('');
+    setCodigo('');
+    setPassword('');
+    setError(mensaje);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -21,26 +63,146 @@ export default function Login() {
         correo,
         password,
       });
+      const data: RespuestaLogin = response.data;
 
-      // Guardar token y datos del usuario
-      localStorage.setItem('token', response.data.token);
-      localStorage.setItem('usuario', JSON.stringify(response.data.usuario));
-
-      // Redirigir según el rol
-      const rol = response.data.usuario.rol;
-      if (rol === 'Admin') {
-        navigate('/admin/dashboard');
-      } else if (rol === 'Vendedor') {
-        navigate('/vendedor/nuevo-producto');
-      } else {
-        navigate('/catalogo');
+      if (data.mfa_requerido && data.mfa_token) {
+        // Contraseña correcta, falta el código de la app autenticadora
+        setMfaToken(data.mfa_token);
+        setPaso('codigo');
+      } else if (data.mfa_configuracion_requerida && data.mfa_token) {
+        // Rol con 2FA obligatorio (Admin) que aún no lo configura
+        setMfaToken(data.mfa_token);
+        setPaso('configurar');
+      } else if (data.token && data.usuario) {
+        completarSesion(data.token, data.usuario);
       }
     } catch (err: any) {
-      setError(err.response?.data?.message || err.message || 'Ocurrió un error inesperado');
+      setError(mensajeDeError(err));
     } finally {
       setCargando(false);
     }
   };
+
+  /** Paso 2: envía el código TOTP o el de respaldo junto con el token temporal. */
+  const enviarCodigo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setCargando(true);
+    try {
+      const datos = usarRespaldo ? { codigo_respaldo: codigo.trim() } : { codigo };
+      const response = await verificarSegundoFactor(mfaToken, datos);
+      completarSesion(response.data.token, response.data.usuario);
+    } catch (err: any) {
+      if (err.response?.status === 401 && /token/i.test(err.response?.data?.message ?? '')) {
+        // El token temporal de 5 minutos venció: hay que volver a escribir la contraseña
+        volverAlInicio('El tiempo para ingresar el código expiró. Inicia sesión de nuevo.');
+      } else {
+        setError(mensajeDeError(err, 'Código de verificación inválido'));
+        setCodigo('');
+      }
+    } finally {
+      setCargando(false);
+    }
+  };
+
+  // ---------------------------------------------------------------------------
+  // Paso 'configurar': Admin enrolándose por primera vez
+  // ---------------------------------------------------------------------------
+  if (paso === 'configurar') {
+    return (
+      <AuthLayout isLogin={true}>
+        <div className="text-center mb-4">
+          <h1 className="text-xl font-extrabold text-[var(--text-dark)]">Configura la verificación en dos pasos</h1>
+          <p className="text-[var(--text-muted)] mt-2 text-sm">
+            Por seguridad, las cuentas de administrador deben usar un segundo factor.
+          </p>
+        </div>
+        <ConfigurarDosPasos
+          token={mfaToken}
+          onCompletado={({ token, usuario }) => (token && usuario ? completarSesion(token, usuario) : volverAlInicio())}
+          onCancelar={() => volverAlInicio()}
+        />
+      </AuthLayout>
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Paso 'codigo': pedir el código de 6 dígitos (o uno de respaldo)
+  // ---------------------------------------------------------------------------
+  if (paso === 'codigo') {
+    return (
+      <AuthLayout isLogin={true}>
+        <div className="text-center mb-8">
+          <h1 className="text-2xl font-extrabold text-[var(--text-dark)]">Verificación en dos pasos</h1>
+          <p className="text-[var(--text-muted)] mt-2 text-sm">
+            {usarRespaldo
+              ? 'Escribe uno de tus códigos de respaldo (XXXXX-XXXXX).'
+              : 'Abre tu app autenticadora y escribe el código de 6 dígitos.'}
+          </p>
+        </div>
+
+        {error && (
+          <div className="bg-red-50 text-red-600 p-4 rounded-xl text-sm mb-6 border border-red-100/50 text-center font-medium">
+            {error}
+          </div>
+        )}
+
+        <form onSubmit={enviarCodigo} className="space-y-4">
+          {usarRespaldo ? (
+            <input
+              key="respaldo"
+              autoFocus
+              required
+              maxLength={11}
+              value={codigo}
+              onChange={(e) => setCodigo(e.target.value.toUpperCase())}
+              placeholder="XXXXX-XXXXX"
+              className="block w-full text-center tracking-widest font-mono text-xl py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none"
+            />
+          ) : (
+            <input
+              key="totp"
+              autoFocus
+              required
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              pattern="\d{6}"
+              maxLength={6}
+              value={codigo}
+              onChange={(e) => setCodigo(e.target.value.replace(/\D/g, ''))}
+              placeholder="000000"
+              className="block w-full text-center tracking-[0.5em] font-mono text-2xl py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none"
+            />
+          )}
+          <button
+            type="submit"
+            disabled={cargando}
+            className="w-full py-3.5 rounded-xl text-sm font-bold text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 disabled:opacity-70"
+          >
+            {cargando ? 'Verificando...' : 'Verificar'}
+          </button>
+        </form>
+
+        <div className="mt-6 flex flex-col items-center gap-2 text-sm">
+          <button
+            type="button"
+            onClick={() => { setUsarRespaldo(!usarRespaldo); setCodigo(''); setError(''); }}
+            className="font-semibold text-[var(--accent-main)] hover:text-[var(--accent-hover)]"
+          >
+            {usarRespaldo ? 'Usar el código de la app' : '¿Perdiste el teléfono? Usa un código de respaldo'}
+          </button>
+          <button type="button" onClick={() => volverAlInicio()} className="text-slate-500 hover:text-slate-700">
+            Volver
+          </button>
+        </div>
+      </AuthLayout>
+    );
+  }
+
+  // Aviso cuando el interceptor de api.ts cerró una sesión revocada (RNF-08)
+  const avisoSesion = searchParams.get('sesion') === 'expirada'
+    ? 'Tu sesión terminó (expiró o tu contraseña cambió). Inicia sesión de nuevo.'
+    : '';
 
   return (
     <AuthLayout isLogin={true}>
@@ -49,9 +211,9 @@ export default function Login() {
         <p className="text-[var(--text-muted)] mt-2 font-medium">Ingresa tus datos para continuar</p>
       </div>
 
-      {error && (
+      {(error || avisoSesion) && (
         <div className="bg-red-50 text-red-600 p-4 rounded-xl text-sm mb-6 border border-red-100/50 text-center font-medium">
-          {error}
+          {error || avisoSesion}
         </div>
       )}
 

@@ -1,16 +1,23 @@
-version: '3.8'
-
+# =============================================================================
+#  MotoCare · PostgreSQL de desarrollo
+#  RNF-01 (H-10): la contraseña ya NO está escrita aquí; se lee de ./.env.
+#  Si POSTGRES_PASSWORD no está definida, `docker compose up` falla con el
+#  mensaje indicado (sintaxis ${VAR:?mensaje}).
+#  El puerto se publica SOLO en 127.0.0.1: no es accesible desde la red local.
+# =============================================================================
 services:
   db:
     image: postgres:15-alpine
     container_name: motocare_db
     restart: always
     environment:
-      POSTGRES_USER: motocare_user
-      POSTGRES_PASSWORD: motocare_password
-      POSTGRES_DB: motocare_db
+      POSTGRES_USER: ${POSTGRES_USER:-motocare_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD en .env. Ejecuta cd backend && npm run secrets:generate}
+      POSTGRES_DB: ${POSTGRES_DB:-motocare_db}
+      # Autenticación de clientes con SCRAM-SHA-256 en lugar de md5
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
 
