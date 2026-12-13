@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import AuthLayout from '../../components/Layout/AuthLayout';
+import PasswordChecklist, { esPasswordValida } from '../../components/PasswordChecklist';
 import { register } from "../../services/auth.service";
 
 export default function Registro() {
@@ -18,6 +19,8 @@ export default function Registro() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const navigate = useNavigate();
 
+  const passwordValida = esPasswordValida(formData.password);
+
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
@@ -25,6 +28,11 @@ export default function Registro() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+
+    if (!passwordValida) {
+      setError('La contraseña no cumple con todos los requisitos de seguridad');
+      return;
+    }
 
     if (formData.password !== formData.confirmarPassword) {
       setError('Las contraseñas no coinciden');
@@ -45,7 +53,12 @@ export default function Registro() {
       alert('¡Registro exitoso! ' + (rol === 'Vendedor' ? 'Tu cuenta de vendedor está en espera de aprobación por un administrador.' : 'Ya puedes iniciar sesión.'));
       navigate('/login');
     } catch (err: any) {
-      setError(err.response?.data?.message || err.message || 'Ocurrió un error inesperado');
+      if (err.response?.data?.errors && Array.isArray(err.response.data.errors)) {
+        const errorMessages = err.response.data.errors.map((e: any) => e.mensaje).join(', ');
+        setError(errorMessages);
+      } else {
+        setError(err.response?.data?.message || err.message || 'Ocurrió un error inesperado');
+      }
     } finally {
       setCargando(false);
     }
@@ -152,6 +165,7 @@ export default function Registro() {
               )}
             </div>
           </div>
+          <PasswordChecklist password={formData.password} />
         </div>
 
         <div>
@@ -200,7 +214,7 @@ export default function Registro() {
         <div>
           <button
             type="submit"
-            disabled={cargando}
+            disabled={cargando || !passwordValida}
             className="w-full flex justify-center py-2.5 px-4 border border-transparent rounded-lg shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {cargando ? 'Creando cuenta...' : 'Crear cuenta'}
