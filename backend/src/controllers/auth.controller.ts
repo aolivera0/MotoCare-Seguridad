@@ -47,9 +47,7 @@ export const login = async (req: Request, res: Response, next: NextFunction) => 
     });
   } catch (error: any) {
     let status = 401;
-    if (error.message === AuthService.CUENTA_BLOQUEADA) {
-      status = 423; // Locked
-    } else if (error.message.includes('suspendida')) {
+    if (error.message.includes('suspendida')) {
       status = 403;
     }
     res.status(status).json({ status: 'error', message: error.message });

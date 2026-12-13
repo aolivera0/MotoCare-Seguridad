@@ -12,8 +12,9 @@ export class AuthService {
   // Bloqueo por fuerza bruta a nivel de cuenta.
   static readonly MAX_INTENTOS = 5;
   static readonly BLOQUEO_MS = 15 * 60 * 1000; // 15 minutos
-  static readonly CUENTA_BLOQUEADA =
-    'Cuenta bloqueada por demasiados intentos fallidos. Intenta mas tarde.';
+  // Mensaje genérico idéntico para correo inexistente, password errónea y cuenta
+  // bloqueada: no revela si el correo existe ni si la cuenta está bloqueada.
+  static readonly CREDENCIALES_INVALIDAS = 'Credenciales incorrectas';
 
   static async register(data: RegisterInput) {
     const usuarioExistente = await db.query(
@@ -50,16 +51,18 @@ export class AuthService {
 
     if (!usuario) {
       // No revelamos si el correo existe: mismo mensaje que una contraseña errónea.
-      throw new Error('Credenciales incorrectas');
+      throw new Error(AuthService.CREDENCIALES_INVALIDAS);
     }
 
     if (usuario.estado === 'Suspendido') {
       throw new Error('Tu cuenta ha sido suspendida. Contacta a soporte.');
     }
 
-    // Bloqueo por fuerza bruta: si la cuenta está bloqueada y el bloqueo sigue vigente, rechazar.
+    // Bloqueo por fuerza bruta: si la cuenta está bloqueada y el bloqueo sigue vigente,
+    // seguir negando el acceso pero con el mismo status y cuerpo que un fallo normal,
+    // para no revelar que el correo existe ni que la cuenta está bloqueada.
     if (usuario.bloqueado_hasta && new Date(usuario.bloqueado_hasta) > new Date()) {
-      throw new Error(AuthService.CUENTA_BLOQUEADA);
+      throw new Error(AuthService.CREDENCIALES_INVALIDAS);
     }
 
     const passwordValida = await bcrypt.compare(data.password, usuario.password_hash);
@@ -72,13 +75,13 @@ export class AuthService {
           'UPDATE "Usuario" SET intentos_fallidos = 0, bloqueado_hasta = $1 WHERE id_usuario = $2',
           [bloqueoHasta, usuario.id_usuario]
         );
-        throw new Error(AuthService.CUENTA_BLOQUEADA);
+        throw new Error(AuthService.CREDENCIALES_INVALIDAS);
       }
       await db.query(
         'UPDATE "Usuario" SET intentos_fallidos = $1 WHERE id_usuario = $2',
         [intentos, usuario.id_usuario]
       );
-      throw new Error('Credenciales incorrectas');
+      throw new Error(AuthService.CREDENCIALES_INVALIDAS);
     }
 
     // Login correcto: limpiar contador y bloqueo.

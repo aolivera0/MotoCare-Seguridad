@@ -21,6 +21,10 @@ app.use(express.json()); // Parseo de JSON en body
 // Iniciar el Worker en Segundo Plano (Mantenimiento PRO)
 MantenimientoWorker.iniciarWorker();
 
+// Detrás de un proxy/load balancer en producción: confiar en el primer hop
+// para que express-rate-limit vea la IP real del cliente (X-Forwarded-For).
+app.set('trust proxy', 1);
+
 // Rate limiting: montar ANTES de las rutas.
 // Limitador global laxo para toda la API.
 app.use('/api', globalLimiter);
