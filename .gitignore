@@ -4,3 +4,6 @@ dist/
 build/
 .DS_Store
 envolivera
+
+# Sesiones de sqlmap: contienen rutas locales absolutas
+evidencias/**/sesiones/

@@ -17,8 +17,11 @@ const app: Application = express();
 app.use(cors());
 app.use(express.json()); // Parseo de JSON en body
 
-// Iniciar el Worker en Segundo Plano (Mantenimiento PRO)
-MantenimientoWorker.iniciarWorker();
+// Iniciar el Worker en Segundo Plano (Mantenimiento PRO).
+// En las pruebas no se arranca: su tarea de cron mantendría vivo el proceso de Jest.
+if (process.env.NODE_ENV !== 'test') {
+  MantenimientoWorker.iniciarWorker();
+}
 
 // Rutas
 app.use('/api', healthRoutes);
