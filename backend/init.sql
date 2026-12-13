@@ -39,6 +39,8 @@ CREATE TABLE "Usuario" (
     CONSTRAINT "Usuario_pkey" PRIMARY KEY ("id_usuario")
 );
 CREATE UNIQUE INDEX "Usuario_correo_key" ON "Usuario"("correo");
+-- RNF-07: el correo es único sin importar mayúsculas (Maria@x.com y maria@x.com son la misma cuenta)
+CREATE UNIQUE INDEX "Usuario_correo_lower_key" ON "Usuario"(lower("correo"));
 
 CREATE TABLE "DireccionUsuario" (
     "id_direccion" SERIAL NOT NULL,

@@ -11,7 +11,7 @@ const JWT_RESET_SECRET = process.env.JWT_RESET_SECRET || "fallback_reset_secret"
 export class AuthService {
   static async register(data: RegisterInput) {
     const usuarioExistente = await db.query(
-      'SELECT id_usuario FROM "Usuario" WHERE correo = $1',
+      'SELECT id_usuario FROM "Usuario" WHERE lower(correo) = $1',
       [data.correo]
     );
 
@@ -36,7 +36,7 @@ export class AuthService {
 
   static async login(data: LoginInput) {
     const result = await db.query(
-      'SELECT * FROM "Usuario" WHERE correo = $1',
+      'SELECT * FROM "Usuario" WHERE lower(correo) = $1',
       [data.correo]
     );
 
@@ -75,7 +75,7 @@ export class AuthService {
 
   static async forgotPassword(correo: string) {
     const result = await db.query(
-      `SELECT id_usuario, nombres, correo FROM "Usuario" WHERE correo = $1`,
+      `SELECT id_usuario, nombres, correo FROM "Usuario" WHERE lower(correo) = $1`,
       [correo]
     );
 

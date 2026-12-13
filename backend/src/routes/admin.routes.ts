@@ -1,6 +1,9 @@
 import { Router } from 'express';
 import * as adminController from '../controllers/admin.controller';
 import { verificarToken, verificarRol } from '../middlewares/auth.middleware';
+import { validate } from '../middlewares/validate.middleware';
+import { cambiarEstadoUsuarioSchema } from '../schemas/varios.schema';
+import { paramsId } from '../schemas/common.schema';
 
 const router = Router();
 
@@ -12,6 +15,10 @@ router.get('/metricas', adminController.obtenerDashboardData);
 
 // Gestión de usuarios
 router.get('/usuarios', adminController.obtenerUsuarios);
-router.patch('/usuarios/:id/estado', adminController.cambiarEstadoUsuario);
+router.patch(
+  '/usuarios/:id/estado',
+  validate({ params: paramsId, body: cambiarEstadoUsuarioSchema }),
+  adminController.cambiarEstadoUsuario
+);
 
 export default router;

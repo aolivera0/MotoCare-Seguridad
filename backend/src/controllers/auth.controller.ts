@@ -10,8 +10,9 @@ export const register = async (req: Request, res: Response, next: NextFunction) 
       data: nuevoUsuario
     });
   } catch (error: any) {
-    if (error.message === 'El correo electrónico ya está registrado') {
-      res.status(409).json({ status: 'error', message: error.message });
+    // 23505: dos registros simultáneos con el mismo correo chocan con el índice único (RNF-07)
+    if (error.message === 'El correo electrónico ya está registrado' || error.code === '23505') {
+      res.status(409).json({ status: 'error', message: 'El correo electrónico ya está registrado' });
     } else {
       next(error);
     }

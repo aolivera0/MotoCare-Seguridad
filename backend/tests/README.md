@@ -17,7 +17,13 @@ cd backend && npm ci
 npm run test:seguridad
 ```
 
-Cada ejecución reinicia la base de datos `motocare_test` (dentro del mismo contenedor) con `init.sql` y `seed.sql`. No toca la base de datos de desarrollo. Para usar otra base de datos, define `TEST_DATABASE_URL`.
+Cada ejecución reinicia la base de datos `motocare_test` (dentro del mismo contenedor) con `init.sql` y `seed.sql`. No toca la base de datos de desarrollo. Para usar otra base de datos, define `TEST_DATABASE_URL` (también la usa `npm run start:pruebas`). Por ejemplo, si el puerto 5432 está ocupado por otro proyecto:
+
+```bash
+docker run -d --name motocare_pruebas_db -p 127.0.0.1:5433:5432 \
+  -e POSTGRES_USER=motocare_user -e POSTGRES_PASSWORD=motocare_password postgres:15-alpine
+export TEST_DATABASE_URL=postgresql://motocare_user:motocare_password@localhost:5433/motocare_test
+```
 
 ### Repetir el "antes" en cualquier momento
 
@@ -35,6 +41,7 @@ cd ../linea-base/backend && npm ci && npm run test:seguridad
 | V-09 | RNF-07 | Los datos del usuario se escapan en el HTML de los correos |
 | V-10 | RNF-07 | Las imágenes se validan por su contenido, no por el tipo que declara el cliente |
 | V-11 | RNF-07 | Contraseñas de más de 72 bytes (límite de bcrypt) |
+| R-01 a R-06 | RNF-07 | Regresión: registro con tildes y ñ, producto con imagen, garaje, reseñas, administración y compra con el payload del frontend original siguen funcionando. Pasan antes y después |
 | A-01 a A-05 | RNF-10 | Qué eventos se registran y que no se guarden secretos |
 | A-06 a A-11 | RNF-10 | Integridad de la cadena HMAC, detección de cambios y borrados, solo inserción, concurrencia |
 

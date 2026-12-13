@@ -8,10 +8,16 @@ const mercadoPagoConfig = new MercadoPagoConfig({
 const preferenceClient = new Preference(mercadoPagoConfig);
 const paymentClient = new Payment(mercadoPagoConfig);
 
-// Interfaz para el detalle del pedido
-interface DetallePedidoInput {
+import { HttpError } from '../utils/http-error';
+
+// Lo que envía el cliente: solo qué producto y cuántas unidades.
+interface ItemPedidoInput {
   id_producto: number;
   cantidad: number;
+}
+
+// Detalle con el precio tomado de la base de datos (nunca del cliente).
+export interface DetallePedidoInput extends ItemPedidoInput {
   precio_unitario: number;
 }
 
@@ -19,7 +25,7 @@ interface DetallePedidoInput {
 interface CrearPedidoInput {
   id_comprador: number;
   direccion_envio: string;
-  detalles: DetallePedidoInput[];
+  detalles: ItemPedidoInput[];
 }
 
 export const verificarPago = async (paymentId: number) => {
@@ -63,10 +69,11 @@ export const verificarPago = async (paymentId: number) => {
 };
 /**
  * 1. CREAR PEDIDO - Lógica transaccional
- * - Valida stock
- * - Inserta pedido
- * - Inserta detalles (precios congelados)
- * - RESTA stock de productos
+ * - Bloquea cada producto (FOR UPDATE) para que dos compras simultáneas no vendan el mismo stock
+ * - RNF-07 (integridad de precios): el precio sale de la base de datos; si el cliente
+ *   envía precio_unitario, el esquema de validación ya lo descartó
+ * - Solo se pueden comprar productos aprobados por un administrador
+ * - Inserta pedido y detalles (precios congelados) y RESTA stock
  */
 export const crearPedido = async (datos: CrearPedidoInput) => {
   const { id_comprador, direccion_envio, detalles } = datos;
@@ -78,25 +85,36 @@ export const crearPedido = async (datos: CrearPedidoInput) => {
     // Iniciar transacción
     await client.query('BEGIN');
     
-    // 1. Validar stock de todos los productos
-    for (const detalle of detalles) {
-      const stockQuery = await client.query(
-        'SELECT stock FROM "Producto" WHERE id_producto = $1',
+    // 1. Leer precio, stock y estado de cada producto desde la BD, bloqueando la fila.
+    //    Se recorren en orden de id para que dos transacciones no se bloqueen mutuamente.
+    const items = [...detalles].sort((x, y) => x.id_producto - y.id_producto);
+    const conPrecio: DetallePedidoInput[] = [];
+    for (const detalle of items) {
+      const productoQuery = await client.query(
+        'SELECT precio, stock, estado_moderacion FROM "Producto" WHERE id_producto = $1 FOR UPDATE',
         [detalle.id_producto]
       );
       
-      if (stockQuery.rows.length === 0) {
-        throw new Error(`Producto con ID ${detalle.id_producto} no existe`);
+      if (productoQuery.rows.length === 0) {
+        throw new HttpError(404, `Producto con ID ${detalle.id_producto} no existe`);
       }
       
-      const stockActual = stockQuery.rows[0].stock;
-      if (stockActual < detalle.cantidad) {
-        throw new Error(`Stock insuficiente para producto ID ${detalle.id_producto}. Disponible: ${stockActual}`);
+      const { precio, stock, estado_moderacion } = productoQuery.rows[0];
+      if (estado_moderacion !== 'Aprobado') {
+        throw new HttpError(409, `El producto con ID ${detalle.id_producto} no está disponible para la venta`);
       }
+      if (stock < detalle.cantidad) {
+        throw new HttpError(409, `Stock insuficiente para producto ID ${detalle.id_producto}. Disponible: ${stock}`);
+      }
+      // DECIMAL llega como texto desde pg
+      conPrecio.push({ ...detalle, precio_unitario: Number(precio) });
     }
     
-    // 2. Calcular total del pedido
-    const total = detalles.reduce((sum, d) => sum + (d.precio_unitario * d.cantidad), 0);
+    // 2. Calcular total del pedido con los precios de la BD (en centavos, para no acumular errores de coma flotante)
+    const totalCentavos = conPrecio.reduce(
+      (sum, d) => sum + Math.round(d.precio_unitario * 100) * d.cantidad, 0
+    );
+    const total = totalCentavos / 100;
     
     // 3. Insertar pedido
     const pedidoResult = await client.query(
@@ -110,7 +128,7 @@ export const crearPedido = async (datos: CrearPedidoInput) => {
     const pedido = pedidoResult.rows[0];
     
     // 4. Insertar detalles del pedido (con precios congelados)
-    for (const detalle of detalles) {
+    for (const detalle of conPrecio) {
       await client.query(
         `INSERT INTO "DetallePedido" 
          (id_pedido, id_producto, cantidad, precio_unitario) 
@@ -130,7 +148,8 @@ export const crearPedido = async (datos: CrearPedidoInput) => {
     // Confirmar transacción
     await client.query('COMMIT');
     
-    return pedido;
+    // Los detalles con precio de la BD se devuelven para generar el cobro en MercadoPago
+    return { pedido, detalles: conPrecio };
     
   } catch (error) {
     // Revertir transacción en caso de error
@@ -221,7 +240,7 @@ export const obtenerPedido = async (id_pedido: number) => {
   );
   
   if (pedidoResult.rows.length === 0) {
-    throw new Error('Pedido no encontrado');
+    throw new HttpError(404, 'Pedido no encontrado');
   }
   
   const pedido = pedidoResult.rows[0];

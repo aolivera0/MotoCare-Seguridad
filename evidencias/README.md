@@ -11,7 +11,8 @@ Comparar las dos salidas muestra el efecto de cada requisito.
 | --- | --- |
 | `antes/jest-antes.txt` | Salida de `npm run test:seguridad` sobre `linea-base`: 29 de 30 pruebas fallan. Cada falla muestra lo que respondía el sistema |
 | `antes/sqlmap/` | V-12: sqlmap 1.9.6 (nivel 1, riesgo 1) contra login, `GET /pedidos/:id` y `GET /productos/:id/resenas` |
-| `despues/` | Las mismas pruebas al terminar la implementación |
+| `despues/jest-rnf07.txt` | RNF-07 implementado: 23 de 23 pruebas pasan (17 de sanitización e integridad de precios, 6 de regresión) |
+| `despues/sqlmap/` | V-12 sobre el código con RNF-07 |
 
 ## Lo que muestra la línea base
 
@@ -29,12 +30,27 @@ Comparar las dos salidas muestra el efecto de cada requisito.
 | V-12 | sqlmap no encontró inyección SQL en `correo`, `password`, el id de pedido ni el id de producto. Las consultas ya estaban parametrizadas, así que este control existía antes; tras RNF-07 la entrada se rechaza con 400 antes de llegar a la BD |
 | A-01 a A-11 | No existía ningún registro de auditoría (`relation "Auditoria" does not exist`) ni forma de verificar su integridad |
 
+## Lo que muestra el después (RNF-07)
+
+| ID | Qué pasa ahora |
+| --- | --- |
+| V-01, V-02 | El total se calcula con el precio de la BD; un `precio_unitario` enviado por el cliente se descarta |
+| V-03 | Comprar un producto sin aprobar responde 409 |
+| V-04 a V-06 | Tipos e ids inválidos responden 400 con el campo y el motivo, sin mensajes internos de PostgreSQL |
+| V-07 | El correo se normaliza a minúsculas y es único sin importar mayúsculas (índice sobre `lower(correo)`) |
+| V-08 | Nombres de más de 60 caracteres o con símbolos HTML responden 400 |
+| V-09 | El nombre llega escapado al correo (`&lt;a href=...`) |
+| V-10 | La imagen se valida por sus primeros bytes (JPEG, PNG o WEBP); un HTML disfrazado responde 400 |
+| V-11 | Contraseñas de más de 72 bytes responden 400 |
+| V-12 | sqlmap sigue sin encontrar inyección, pero ya no provoca ningún error 500: antes hubo 76 en pedidos y 72 en reseñas; ahora todo se rechaza con 400 antes de llegar a la BD |
+| R-01 a R-06 | Los flujos normales del frontend siguen funcionando |
+
 ## Cómo repetirlas
 
 Pruebas automáticas (desde `backend/`, con `docker compose up -d db` corriendo):
 
 ```bash
-npm run test:seguridad > ../evidencias/despues/jest-despues.txt 2>&1
+npm run test:seguridad -- tests/seguridad/rnf07 > ../evidencias/despues/jest-rnf07.txt 2>&1
 ```
 
 sqlmap (V-12). Primero levanta el backend contra la base de datos de pruebas, en otra terminal:

@@ -23,32 +23,11 @@ export const crearPedido = async (req: AuthRequest, res: Response, next: NextFun
 
     const { direccion_envio, detalles } = req.body;
 
-    // Validar datos básicos
-    if (!direccion_envio || !detalles || !Array.isArray(detalles) || detalles.length === 0) {
-      res.status(400).json({ 
-        message: 'Datos incompletos: se requiere dirección de envío y al menos un producto' 
-      });
-      return;
-    }
-
-    // Validar cada detalle
-    for (const detalle of detalles) {
-      if (!detalle.id_producto || !detalle.cantidad || !detalle.precio_unitario) {
-        res.status(400).json({ 
-          message: 'Cada detalle debe tener id_producto, cantidad y precio_unitario' 
-        });
-        return;
-      }
-      if (detalle.cantidad <= 0) {
-        res.status(400).json({ 
-          message: 'La cantidad debe ser mayor a 0' 
-        });
-        return;
-      }
-    }
+    // RNF-07: el body ya fue validado y normalizado por crearPedidoSchema
+    // (validate.middleware), y precio_unitario se descartó si venía.
 
     // 1. Crear pedido (con transacción y resta de stock)
-    const pedido = await pedidosService.crearPedido({
+    const { pedido, detalles: detallesConPrecio } = await pedidosService.crearPedido({
       id_comprador: userId,
       direccion_envio,
       detalles
@@ -58,7 +37,7 @@ export const crearPedido = async (req: AuthRequest, res: Response, next: NextFun
     const preference = await pedidosService.generarPreferenciaPago(
       pedido.id_pedido, 
       userId,
-      detalles
+      detallesConPrecio // precios de la BD, no del cliente
     );
 
     // 3. Responder con el link de pago
