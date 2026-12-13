@@ -21,4 +21,7 @@ router.patch(
   adminController.cambiarEstadoUsuario
 );
 
+// RNF-10: verificación de integridad del registro de auditoría
+router.get('/auditoria/verificar', adminController.verificarAuditoria);
+
 export default router;

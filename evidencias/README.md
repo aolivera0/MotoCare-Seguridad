@@ -13,6 +13,8 @@ Comparar las dos salidas muestra el efecto de cada requisito.
 | `antes/sqlmap/` | V-12: sqlmap 1.9.6 (nivel 1, riesgo 1) contra login, `GET /pedidos/:id` y `GET /productos/:id/resenas` |
 | `despues/jest-rnf07.txt` | RNF-07 implementado: 23 de 23 pruebas pasan (17 de sanitización e integridad de precios, 6 de regresión) |
 | `despues/sqlmap/` | V-12 sobre el código con RNF-07 |
+| `despues/jest-despues.txt` | RNF-07 y RNF-10 implementados: 37 de 37 pruebas pasan |
+| `despues/auditoria-muestra.txt` | Un registro de cada tipo de la tabla `"Auditoria"` tras correr las pruebas, y la comprobación de que no guarda contraseñas ni tokens |
 
 ## Lo que muestra la línea base
 
@@ -45,12 +47,25 @@ Comparar las dos salidas muestra el efecto de cada requisito.
 | V-12 | sqlmap sigue sin encontrar inyección, pero ya no provoca ningún error 500: antes hubo 76 en pedidos y 72 en reseñas; ahora todo se rechaza con 400 antes de llegar a la BD |
 | R-01 a R-06 | Los flujos normales del frontend siguen funcionando |
 
+## Lo que muestra el después (RNF-10)
+
+| ID | Qué pasa ahora |
+| --- | --- |
+| A-01 | Cada login queda registrado con resultado, correo, IP y user-agent; los fallidos también |
+| A-02, A-12 | Las acciones de administración, productos y contraseña guardan quién las hizo y sobre qué recurso |
+| A-03, A-04 | Accesos denegados, tokens inválidos y entradas rechazadas quedan registrados; de una validación fallida se guardan los nombres de los campos, no sus valores |
+| A-05 | El log no contiene contraseñas, tokens ni direcciones |
+| A-06 | `GET /api/admin/auditoria/verificar` confirma que la cadena HMAC está íntegra |
+| A-07 a A-09 | Cambiar un registro, borrarlo o recalcular su hash sin la clave se detecta, y se señala el primer registro afectado |
+| A-10 | UPDATE, DELETE y TRUNCATE sobre la tabla se rechazan |
+| A-11 | 50 logins simultáneos generan 50 registros sin romper la cadena |
+
 ## Cómo repetirlas
 
 Pruebas automáticas (desde `backend/`, con `docker compose up -d db` corriendo):
 
 ```bash
-npm run test:seguridad -- tests/seguridad/rnf07 > ../evidencias/despues/jest-rnf07.txt 2>&1
+npm run test:seguridad > ../evidencias/despues/jest-despues.txt 2>&1
 ```
 
 sqlmap (V-12). Primero levanta el backend contra la base de datos de pruebas, en otra terminal:

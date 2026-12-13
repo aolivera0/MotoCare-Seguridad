@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { db } from '../utils/db'; // Añadido para verificar estado en DB
+import { auditar } from '../services/auditoria.service';
 
 // Extendemos la interfaz de Request para poder inyectar el usuario validado
 declare global {
@@ -33,29 +34,39 @@ export const verificarToken = async (req: Request, res: Response, next: NextFunc
     const result = await db.query(query, [decoded.id_usuario]);
     
     if (result.rows.length === 0) {
+      // RNF-10: token bien firmado de un usuario que ya no existe
+      await auditar(req, { accion: 'TOKEN_INVALIDO', resultado: 'DENEGADO', id_usuario: decoded.id_usuario, detalle: { motivo: 'usuario inexistente' } });
       return res.status(401).json({ status: 'error', message: 'Usuario no existe' });
     }
 
     if (result.rows[0].estado === 'Suspendido') {
+      await auditar(req, { accion: 'ACCESO_DENEGADO', resultado: 'DENEGADO', id_usuario: decoded.id_usuario, detalle: { motivo: 'cuenta suspendida' } });
       return res.status(403).json({ status: 'error', message: 'Tu cuenta ha sido suspendida. Contacta a soporte.' });
     }
 
     req.user = decoded; // Inyectamos el payload del token en el request
     next();
   } catch (error: any) {
-    console.error("JWT ERROR:", error.message, "Token:", token);
+    // RNF-10: se registra el motivo (firma inválida, token expirado...), nunca el token.
+    console.error("JWT ERROR:", error.message);
+    await auditar(req, { accion: 'TOKEN_INVALIDO', resultado: 'DENEGADO', detalle: { motivo: error.name } });
     return res.status(401).json({ status: 'error', message: 'Token inválido o expirado' });
   }
 };
 
 // Factory function para verificar roles específicos
 export const verificarRol = (rolesPermitidos: string[]) => {
-  return (req: Request, res: Response, next: NextFunction) => {
+  return async (req: Request, res: Response, next: NextFunction) => {
     if (!req.user) {
       return res.status(401).json({ status: 'error', message: 'No autenticado' });
     }
 
     if (!rolesPermitidos.includes(req.user.rol)) {
+      await auditar(req, {
+        accion: 'ACCESO_DENEGADO',
+        resultado: 'DENEGADO',
+        detalle: { rol: req.user.rol, rolesPermitidos },
+      });
       return res.status(403).json({ 
         status: 'error', 
         message: 'No tienes los permisos necesarios para realizar esta acción' 

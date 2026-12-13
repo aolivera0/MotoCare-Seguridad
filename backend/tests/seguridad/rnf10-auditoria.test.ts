@@ -5,6 +5,7 @@
  * (tag `linea-base`) fallan porque no existe ningún registro de auditoría.
  */
 import crypto from 'crypto';
+import jwt from 'jsonwebtoken';
 import {
   api, bd, CUENTAS, login, idUsuario, unico, esperarEstado, cerrarConexiones,
 } from '../helpers';
@@ -122,6 +123,40 @@ describe('RNF-10 · Registro de eventos de seguridad', () => {
     expect(validacion).toMatchObject({ resultado: 'FALLO', id_usuario: idMaria });
     expect(validacion.detalle).toContain('cantidad');
     expect(validacion.detalle).not.toContain('Calle Secreta');
+  });
+
+  test('A-12 · El cambio de contraseña y el cambio de imagen de un producto quedan registrados', async () => {
+    // Agregada después de la línea base, para cubrir dos acciones del contrato que A-01 a A-04 no ejercitan.
+    const correo = `a12.${unico()}@prueba.com`;
+    const usuario = await bd.query(
+      `INSERT INTO "Usuario" (nombres, apellidos, correo, password_hash, rol, estado)
+       VALUES ('Usuario', 'A12', $1, 'x', 'Comprador', 'Activo') RETURNING id_usuario`,
+      [correo],
+    );
+    const idA12 = usuario.rows[0].id_usuario;
+    const tokenReset = jwt.sign({ id_usuario: idA12, correo }, process.env.JWT_RESET_SECRET!, { expiresIn: '15m' });
+    const cambio = await api().post('/api/auth/reset-password').set('User-Agent', UA('A-12'))
+      .send({ token: tokenReset, password: 'NuevaClave#2026' });
+    esperarEstado(cambio, 200);
+
+    const tokenVendedor = await login(CUENTAS.vendedor);
+    const producto = await bd.query(
+      `INSERT INTO "Producto" (id_vendedor, id_categoria, nombre, precio, stock, estado_moderacion)
+       VALUES ($1, (SELECT min(id_categoria) FROM "Categoria"), $2, 10000, 5, 'Pendiente') RETURNING id_producto`,
+      [await idUsuario(CUENTAS.vendedor.correo), `Producto A12 ${unico()}`],
+    );
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64',
+    );
+    const imagen = await api().patch(`/api/productos/${producto.rows[0].id_producto}/imagen`)
+      .set('Authorization', `Bearer ${tokenVendedor}`).set('User-Agent', UA('A-12'))
+      .attach('imagen', png, { filename: 'foto.png', contentType: 'image/png' });
+    esperarEstado(imagen, 200);
+
+    expect(await registros('A-12')).toEqual(expect.arrayContaining([
+      expect.objectContaining({ accion: 'CAMBIO_PASSWORD', resultado: 'EXITO', id_usuario: idA12, id_recurso: String(idA12) }),
+      expect.objectContaining({ accion: 'PRODUCTO_IMAGEN', resultado: 'EXITO', id_recurso: String(producto.rows[0].id_producto) }),
+    ]));
   });
 
   test('A-05 · El log no guarda contraseñas ni tokens', async () => {

@@ -116,5 +116,7 @@ export class AuthService {
       `UPDATE "Usuario" SET password_hash = $1 WHERE correo = $2`,
       [hash, payload.correo]
     );
+
+    return { id_usuario: payload.id_usuario as number, correo: payload.correo as string };
   }
 }

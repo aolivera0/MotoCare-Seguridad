@@ -1,0 +1,48 @@
+-- Muestra de la tabla "Auditoria" después de npm run test:seguridad (BD motocare_test).
+-- hmac_prev y hmac recortados a 16 caracteres para que quepan; en la tabla tienen 64.
+
+         accion         | resultado | registros 
+------------------------+-----------+-----------
+ ACCESO_DENEGADO        | DENEGADO  |         1
+ CAMBIO_ESTADO_USUARIO  | EXITO     |         2
+ CAMBIO_PASSWORD        | EXITO     |         1
+ LOGIN                  | EXITO     |        61
+ LOGIN                  | FALLO     |         3
+ PEDIDO_CREADO          | EXITO     |         3
+ PRODUCTO_APROBADO      | EXITO     |         1
+ PRODUCTO_CREADO        | EXITO     |         2
+ PRODUCTO_ELIMINADO     | EXITO     |         1
+ PRODUCTO_IMAGEN        | EXITO     |         1
+ REGISTRO               | EXITO     |         2
+ REGISTRO               | FALLO     |         1
+ SOLICITUD_RECUPERACION | EXITO     |         1
+ TOKEN_INVALIDO         | DENEGADO  |         1
+ VALIDACION_FALLIDA     | FALLO     |        11
+(15 rows)
+
+ id |          fecha           | id_usuario |                 correo                  |         accion         |               recurso               | id_recurso | resultado |        ip        |     user_agent     |                     detalle                     |    hmac_prev     |       hmac       
+----+--------------------------+------------+-----------------------------------------+------------------------+-------------------------------------+------------+-----------+------------------+--------------------+-------------------------------------------------+------------------+------------------
+ 10 | 2026-12-13T20:16:55.850Z |          5 |                                         | ACCESO_DENEGADO        | GET /api/admin/usuarios             |            | DENEGADO  | ::ffff:127.0.0.1 | motocare-test/A-03 | {"rol":"Comprador","rolesPermitidos":["Admin"]} | e1ead243b7717b0e | bf6db20903910bc2
+  7 | 2026-12-13T20:16:55.819Z |          1 |                                         | CAMBIO_ESTADO_USUARIO  | PATCH /api/admin/usuarios/16/estado | 16         | EXITO     | ::ffff:127.0.0.1 | motocare-test/A-02 | {"estado":"Suspendido"}                         | 3541843ac1faaed2 | 2ed4d2a595b134c3
+ 13 | 2026-12-13T20:16:55.937Z |         17 | a12.179719301587054@prueba.com          | CAMBIO_PASSWORD        | POST /api/auth/reset-password       | 17         | EXITO     | ::ffff:127.0.0.1 | motocare-test/A-12 |                                                 | 37a2d80f14ad6c77 | c27d06b6018dbcdf
+  1 | 2026-12-13T20:16:55.517Z |          1 | admin@motocare.com                      | LOGIN                  | POST /api/auth/login                |            | EXITO     | ::ffff:127.0.0.1 | motocare-test      |                                                 | 0000000000000000 | 21b7ce811e64bdf9
+  3 | 2026-12-13T20:16:55.605Z |            | maria@motocare.com                      | LOGIN                  | POST /api/auth/login                |            | FALLO     | ::ffff:127.0.0.1 | motocare-test/A-01 | {"motivo":"Credenciales incorrectas"}           | f196dec63e7878b7 | 372d68901e550f16
+ 74 | 2026-12-13T20:16:57.744Z |          5 |                                         | PEDIDO_CREADO          | POST /api/pedidos/                  | 2          | EXITO     | ::ffff:127.0.0.1 |                    | {"total":20000,"productos":1}                   | f6b10ff6965b60bd | c80c48b238751ed5
+  8 | 2026-12-13T20:16:55.829Z |          1 |                                         | PRODUCTO_APROBADO      | PATCH /api/productos/40/aprobar     | 40         | EXITO     | ::ffff:127.0.0.1 | motocare-test/A-02 |                                                 | 2ed4d2a595b134c3 | 959fb9c8a2329e35
+ 71 | 2026-12-13T20:16:57.629Z |          4 |                                         | PRODUCTO_CREADO        | POST /api/productos/                | 43         | EXITO     | ::ffff:127.0.0.1 |                    | {"precio":125000.5,"stock":7}                   | 17724573948355e7 | f900c67617c29545
+  9 | 2026-12-13T20:16:55.842Z |          1 |                                         | PRODUCTO_ELIMINADO     | DELETE /api/productos/41            | 41         | EXITO     | ::ffff:127.0.0.1 | motocare-test/A-02 |                                                 | 959fb9c8a2329e35 | e1ead243b7717b0e
+ 15 | 2026-12-13T20:16:56.023Z |          4 |                                         | PRODUCTO_IMAGEN        | PATCH /api/productos/42/imagen      | 42         | EXITO     | ::ffff:127.0.0.1 | motocare-test/A-12 | {"tipo":"image/png"}                            | 79bc12d1e9f4c1db | 2c68badc627a09b9
+ 69 | 2026-12-13T20:16:57.546Z |         18 | jose.nunez.179719301748524@motocare.com | REGISTRO               | POST /api/auth/register             | 18         | EXITO     | ::ffff:127.0.0.1 |                    | {"rol":"Comprador"}                             | 8512afc2070b676a | cd2e25f2a1770391
+ 86 | 2026-12-13T20:16:58.065Z |            | maria@motocare.com                      | REGISTRO               | POST /api/auth/register             |            | FALLO     | ::ffff:127.0.0.1 |                    | {"motivo":"correo ya registrado"}               | 04d319f574691117 | 8770a3502fbc7db0
+ 89 | 2026-12-13T20:16:58.087Z |            | v09.17971930180807473@prueba.com        | SOLICITUD_RECUPERACION | POST /api/auth/forgot-password      |            | EXITO     | ::ffff:127.0.0.1 |                    |                                                 | 4001ac667b247326 | 17bc8e7e412a204d
+ 11 | 2026-12-13T20:16:55.856Z |            |                                         | TOKEN_INVALIDO         | GET /api/auth/me                    |            | DENEGADO  | ::ffff:127.0.0.1 | motocare-test/A-03 | {"motivo":"JsonWebTokenError"}                  | bf6db20903910bc2 | 1916f9836281d9e7
+ 12 | 2026-12-13T20:16:55.865Z |          5 |                                         | VALIDACION_FALLIDA     | POST /api/pedidos/                  |            | FALLO     | ::ffff:127.0.0.1 | motocare-test/A-04 | {"campos":["detalles.0.cantidad"]}              | 1916f9836281d9e7 | 37a2d80f14ad6c77
+(15 rows)
+
+-- Búsqueda de las contraseñas usadas en las pruebas y de tokens JWT (empiezan por eyJ).
+-- "password" sí puede aparecer como NOMBRE del campo rechazado en VALIDACION_FALLIDA, nunca su valor.
+ total | con_valores_secretos 
+-------+----------------------
+    92 |                    0
+(1 row)
+

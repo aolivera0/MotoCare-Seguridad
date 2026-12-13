@@ -82,6 +82,12 @@ Para probar la integración de extremo a extremo, sigue estos pasos:
 
 3. **Ejecutar Backend:**
    *En la carpeta `backend`*
+
+   El backend necesita la clave del registro de auditoría (RNF-10) en `backend/.env`; sin ella no arranca. Se genera una sola vez:
+   ```bash
+   echo "AUDIT_HMAC_KEY=$(openssl rand -hex 32)" >> .env
+   ```
+   Si la base de datos ya existía, aplica también las migraciones de `backend/migrations/` (o vuelve a correr `npm run db:init`).
    ```bash
    npm run dev
    ```

@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { ZodType } from 'zod';
+import { auditar } from '../services/auditoria.service';
 
 type Esquemas = { body?: ZodType; params?: ZodType; query?: ZodType };
 
@@ -14,7 +15,7 @@ type Esquemas = { body?: ZodType; params?: ZodType; query?: ZodType };
 export const validate = (esquemas: ZodType | Esquemas) => {
   const { body, params, query }: Esquemas = 'safeParse' in esquemas ? { body: esquemas as ZodType } : esquemas;
 
-  return (req: Request, res: Response, next: NextFunction) => {
+  return async (req: Request, res: Response, next: NextFunction) => {
     const errores: { campo: string; mensaje: string }[] = [];
 
     const revisar = (esquema: ZodType, datos: unknown, origen: 'body' | 'params' | 'query') => {
@@ -35,6 +36,13 @@ export const validate = (esquemas: ZodType | Esquemas) => {
     const cuerpo = body ? revisar(body, req.body, 'body') : undefined;
 
     if (errores.length > 0) {
+      // RNF-10: se registran los campos rechazados, nunca los valores recibidos
+      // (podrían ser contraseñas, direcciones o el propio intento de ataque).
+      await auditar(req, {
+        accion: 'VALIDACION_FALLIDA',
+        resultado: 'FALLO',
+        detalle: { campos: [...new Set(errores.map((e) => e.campo))].slice(0, 20) },
+      });
       return res.status(400).json({
         status: 'error',
         message: 'Error de validación',

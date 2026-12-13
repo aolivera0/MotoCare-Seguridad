@@ -43,6 +43,7 @@ cd ../linea-base/backend && npm ci && npm run test:seguridad
 | V-11 | RNF-07 | Contraseñas de más de 72 bytes (límite de bcrypt) |
 | R-01 a R-06 | RNF-07 | Regresión: registro con tildes y ñ, producto con imagen, garaje, reseñas, administración y compra con el payload del frontend original siguen funcionando. Pasan antes y después |
 | A-01 a A-05 | RNF-10 | Qué eventos se registran y que no se guarden secretos |
+| A-12 | RNF-10 | Cambio de contraseña e imagen de producto. Se agregó después de la línea base; antes también fallaba, porque la tabla no existía |
 | A-06 a A-11 | RNF-10 | Integridad de la cadena HMAC, detección de cambios y borrados, solo inserción, concurrencia |
 
 V-12 (sqlmap) es una prueba manual: ver `evidencias/README.md`.
@@ -95,5 +96,7 @@ Recorre la tabla por `id`. Para cada fila recalcula el HMAC usando el `hmac` de 
 
 ## Limitaciones conocidas
 
+- `PAGO_CONFIRMADO` no tiene prueba automática: exige simular la API de MercadoPago.
+- En estas pruebas el usuario de la BD es superusuario y puede desactivar los triggers (así lo hacen A-07 a A-09). En producción la aplicación debería conectarse con un rol que solo tenga `INSERT` y `SELECT` sobre `"Auditoria"`; aun así, la cadena HMAC delata cualquier cambio hecho por quien no tenga `AUDIT_HMAC_KEY`.
 - Si alguien borra los últimos registros, la cadena no lo detecta. Para cubrir ese caso habría que guardar fuera de la base de datos un ancla: el último `hmac` y el número de registros.
 - Si otros RNF añaden CAPTCHA (RNF-09), límite de intentos (RNF-04) o doble factor (RNF-14) al login, el helper `login()` de estas pruebas tendrá que usar las claves de prueba del CAPTCHA y desactivar el límite cuando `NODE_ENV=test`.

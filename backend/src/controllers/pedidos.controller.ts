@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import { auditar } from '../services/auditoria.service';
 import * as pedidosService from '../services/pedidos.service';
 
 // Extender Request para incluir usuario
@@ -31,6 +32,12 @@ export const crearPedido = async (req: AuthRequest, res: Response, next: NextFun
       id_comprador: userId,
       direccion_envio,
       detalles
+    });
+
+    await auditar(req, {
+      accion: 'PEDIDO_CREADO', resultado: 'EXITO', id_recurso: pedido.id_pedido,
+      // Sin la dirección de envío: es un dato personal.
+      detalle: { total: Number(pedido.total_pago), productos: detallesConPrecio.length },
     });
 
     // 2. Generar preferencia de pago en MercadoPago
@@ -95,7 +102,13 @@ export const webhookMercadoPago = async (req: Request, res: Response, next: Next
     const paymentId = Number(req.query["data.id"]);
 
     if (paymentId) {
-      await pedidosService.verificarPago(paymentId);
+      const pago = await pedidosService.verificarPago(paymentId);
+      if (pago.status === 'approved') {
+        await auditar(req, {
+          accion: 'PAGO_CONFIRMADO', resultado: 'EXITO', id_recurso: pago.external_reference ?? null,
+          detalle: { id_pago: paymentId, monto: pago.transaction_amount ?? null },
+        });
+      }
     }
     
     res.sendStatus(200);
