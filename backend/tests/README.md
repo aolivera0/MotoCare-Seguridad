@@ -9,7 +9,7 @@ Las dos salidas, guardadas en `evidencias/antes/` y `evidencias/despues/`, son l
 
 ## Cómo correrlas
 
-Requisitos: Docker y Node 20 o superior.
+Requisitos: Docker y Node 22 o superior. Node 22 hace falta para levantar el backend con `npm run start:pruebas`, porque `uuid` 14 solo se publica como ESM.
 
 ```bash
 docker compose up -d db          # desde la raíz del repo

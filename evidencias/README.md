@@ -10,7 +10,7 @@ Comparar las dos salidas muestra el efecto de cada requisito.
 | Carpeta | Contenido |
 | --- | --- |
 | `antes/jest-antes.txt` | Salida de `npm run test:seguridad` sobre `linea-base`: 29 de 30 pruebas fallan. Cada falla muestra lo que respondía el sistema |
-| `antes/sqlmap/` | V-12: sqlmap contra login, `GET /pedidos/:id` y `GET /productos/:id/resenas` |
+| `antes/sqlmap/` | V-12: sqlmap 1.9.6 (nivel 1, riesgo 1) contra login, `GET /pedidos/:id` y `GET /productos/:id/resenas` |
 | `despues/` | Las mismas pruebas al terminar la implementación |
 
 ## Lo que muestra la línea base
@@ -26,6 +26,7 @@ Comparar las dos salidas muestra el efecto de cada requisito.
 | V-09 | El nombre del usuario entraba sin escapar al HTML del correo: un enlace malicioso quedaba activo junto al enlace legítimo de recuperación |
 | V-10 | Se aceptaba un archivo HTML que declaraba ser `image/png` |
 | V-11 | Se aceptaban contraseñas de 80 caracteres y, por el límite de 72 bytes de bcrypt, **entraba otra contraseña que solo compartía los primeros 72** |
+| V-12 | sqlmap no encontró inyección SQL en `correo`, `password`, el id de pedido ni el id de producto. Las consultas ya estaban parametrizadas, así que este control existía antes; tras RNF-07 la entrada se rechaza con 400 antes de llegar a la BD |
 | A-01 a A-11 | No existía ningún registro de auditoría (`relation "Auditoria" does not exist`) ni forma de verificar su integridad |
 
 ## Cómo repetirlas
@@ -36,7 +37,13 @@ Pruebas automáticas (desde `backend/`, con `docker compose up -d db` corriendo)
 npm run test:seguridad > ../evidencias/despues/jest-despues.txt 2>&1
 ```
 
-sqlmap (V-12). Primero levanta el backend contra la base de datos de pruebas en el puerto 5055 (ver `backend/tests/sqlmap.sh`) y luego:
+sqlmap (V-12). Primero levanta el backend contra la base de datos de pruebas, en otra terminal:
+
+```bash
+npm run start:pruebas
+```
+
+Luego, desde `backend/`:
 
 ```bash
 ./tests/sqlmap.sh ../evidencias/despues/sqlmap

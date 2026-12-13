@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # V-12 · Prueba de inyección SQL con sqlmap contra un backend en ejecución.
-# Uso: tests/sqlmap.sh <carpeta-de-salida>     (por ejemplo ../evidencias/antes/sqlmap)
+# Uso, desde backend/:
+#   1. En otra terminal: npm run test:seguridad   (deja la BD motocare_test lista)
+#                        npm run start:pruebas    (backend en el puerto 5055 contra motocare_test)
+#   2. tests/sqlmap.sh <carpeta-de-salida>        (por ejemplo ../evidencias/despues/sqlmap)
 # Variables: API (por defecto http://localhost:5055/api). Solo para uso local, contra tu propio servidor.
 set -euo pipefail
 SALIDA="${1:?Indica la carpeta de salida}"
