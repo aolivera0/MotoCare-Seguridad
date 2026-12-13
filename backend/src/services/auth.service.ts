@@ -9,6 +9,12 @@ const JWT_EXPIRES_IN = '24h'; // 24 horas
 const JWT_RESET_SECRET = process.env.JWT_RESET_SECRET || "fallback_reset_secret";
 
 export class AuthService {
+  // Bloqueo por fuerza bruta a nivel de cuenta.
+  static readonly MAX_INTENTOS = 5;
+  static readonly BLOQUEO_MS = 15 * 60 * 1000; // 15 minutos
+  static readonly CUENTA_BLOQUEADA =
+    'Cuenta bloqueada por demasiados intentos fallidos. Intenta mas tarde.';
+
   static async register(data: RegisterInput) {
     const usuarioExistente = await db.query(
       'SELECT id_usuario FROM "Usuario" WHERE correo = $1',
@@ -43,6 +49,7 @@ export class AuthService {
     const usuario = result.rows[0];
 
     if (!usuario) {
+      // No revelamos si el correo existe: mismo mensaje que una contraseña errónea.
       throw new Error('Credenciales incorrectas');
     }
 
@@ -50,13 +57,36 @@ export class AuthService {
       throw new Error('Tu cuenta ha sido suspendida. Contacta a soporte.');
     }
 
-    if (usuario.estado === 'Suspendido') {
-      throw new Error('Tu cuenta ha sido suspendida. Contacta a soporte.');
+    // Bloqueo por fuerza bruta: si la cuenta está bloqueada y el bloqueo sigue vigente, rechazar.
+    if (usuario.bloqueado_hasta && new Date(usuario.bloqueado_hasta) > new Date()) {
+      throw new Error(AuthService.CUENTA_BLOQUEADA);
     }
-    
+
     const passwordValida = await bcrypt.compare(data.password, usuario.password_hash);
     if (!passwordValida) {
+      // Contraseña incorrecta: incrementar el contador y bloquear al alcanzar el umbral.
+      const intentos = (usuario.intentos_fallidos ?? 0) + 1;
+      if (intentos >= AuthService.MAX_INTENTOS) {
+        const bloqueoHasta = new Date(Date.now() + AuthService.BLOQUEO_MS);
+        await db.query(
+          'UPDATE "Usuario" SET intentos_fallidos = 0, bloqueado_hasta = $1 WHERE id_usuario = $2',
+          [bloqueoHasta, usuario.id_usuario]
+        );
+        throw new Error(AuthService.CUENTA_BLOQUEADA);
+      }
+      await db.query(
+        'UPDATE "Usuario" SET intentos_fallidos = $1 WHERE id_usuario = $2',
+        [intentos, usuario.id_usuario]
+      );
       throw new Error('Credenciales incorrectas');
+    }
+
+    // Login correcto: limpiar contador y bloqueo.
+    if (usuario.intentos_fallidos !== 0 || usuario.bloqueado_hasta !== null) {
+      await db.query(
+        'UPDATE "Usuario" SET intentos_fallidos = 0, bloqueado_hasta = NULL WHERE id_usuario = $1',
+        [usuario.id_usuario]
+      );
     }
 
     const token = jwt.sign(
@@ -66,7 +96,7 @@ export class AuthService {
     );
 
     const { password_hash, ...usuarioSinPassword } = usuario;
-    
+
     return {
       usuario: usuarioSinPassword,
       token

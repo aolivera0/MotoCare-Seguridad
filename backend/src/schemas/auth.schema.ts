@@ -8,12 +8,18 @@ export const registerSchema = z.object({
   // Permitimos que el frontend elija Comprador o Vendedor. No Admin.
   rol: z.enum(['Comprador', 'Vendedor'], {
     message: 'El rol debe ser Comprador o Vendedor'
-  })
+  }),
+  // Token de Cloudflare Turnstile (opcional: puede venir vacío en dev con soft-bypass).
+  turnstileToken: z.string().optional(),
+  'cf-turnstile-response': z.string().optional()
 });
 
 export const loginSchema = z.object({
   correo: z.string().email('Debe ser un correo electrónico válido'),
-  password: z.string().min(1, 'La contraseña es requerida')
+  password: z.string().min(1, 'La contraseña es requerida'),
+  // Token de Cloudflare Turnstile (opcional: puede venir vacío en dev con soft-bypass).
+  turnstileToken: z.string().optional(),
+  'cf-turnstile-response': z.string().optional()
 });
 
 export type RegisterInput = z.infer<typeof registerSchema>;

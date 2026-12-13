@@ -1,8 +1,18 @@
 import { Request, Response, NextFunction } from 'express';
 import { AuthService } from '../services/auth.service';
+import { verificarTurnstile } from '../utils/turnstile';
 
 export const register = async (req: Request, res: Response, next: NextFunction) => {
   try {
+    const turnstileOk = await verificarTurnstile(
+      req.body.turnstileToken ?? req.body['cf-turnstile-response'],
+      req.ip
+    );
+    if (!turnstileOk) {
+      res.status(400).json({ status: 'error', message: 'Verificación anti-bot fallida.' });
+      return;
+    }
+
     const nuevoUsuario = await AuthService.register(req.body);
     res.status(201).json({
       status: 'success',
@@ -20,6 +30,15 @@ export const register = async (req: Request, res: Response, next: NextFunction) 
 
 export const login = async (req: Request, res: Response, next: NextFunction) => {
   try {
+    const turnstileOk = await verificarTurnstile(
+      req.body.turnstileToken ?? req.body['cf-turnstile-response'],
+      req.ip
+    );
+    if (!turnstileOk) {
+      res.status(400).json({ status: 'error', message: 'Verificación anti-bot fallida.' });
+      return;
+    }
+
     const result = await AuthService.login(req.body);
     res.status(200).json({
       status: 'success',
@@ -27,7 +46,12 @@ export const login = async (req: Request, res: Response, next: NextFunction) => 
       data: result
     });
   } catch (error: any) {
-    const status = error.message.includes('Suspendida') ? 403 : 401;
+    let status = 401;
+    if (error.message === AuthService.CUENTA_BLOQUEADA) {
+      status = 423; // Locked
+    } else if (error.message.includes('suspendida')) {
+      status = 403;
+    }
     res.status(status).json({ status: 'error', message: error.message });
   }
 };

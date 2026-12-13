@@ -10,6 +10,7 @@ import { MantenimientoWorker } from './services/worker.service';
 import pedidosRoutes from './routes/pedidos.routes';
 import adminRoutes from './routes/admin.routes';
 import resenasRoutes from './routes/resenas.routes';
+import { authLimiter, globalLimiter } from './middlewares/rateLimit.middleware';
 
 const app: Application = express();
 
@@ -19,6 +20,15 @@ app.use(express.json()); // Parseo de JSON en body
 
 // Iniciar el Worker en Segundo Plano (Mantenimiento PRO)
 MantenimientoWorker.iniciarWorker();
+
+// Rate limiting: montar ANTES de las rutas.
+// Limitador global laxo para toda la API.
+app.use('/api', globalLimiter);
+// Limitador estricto sobre los endpoints sensibles de autenticación.
+app.use('/api/auth/login', authLimiter);
+app.use('/api/auth/register', authLimiter);
+app.use('/api/auth/forgot-password', authLimiter);
+app.use('/api/auth/reset-password', authLimiter);
 
 // Rutas
 app.use('/api', healthRoutes);
