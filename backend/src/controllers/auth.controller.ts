@@ -1,8 +1,18 @@
 import { Request, Response, NextFunction } from 'express';
 import { AuthService } from '../services/auth.service';
+import { TurnstileService } from '../services/turnstile.service';
+
+// Mensajes de error que devuelve TurnstileService y que deben mapearse a 400.
+const CAPTCHA_ERRORS = ['CAPTCHA requerido', 'Verificación de CAPTCHA fallida'];
+
+// Extrae el token de Turnstile del body aceptando ambos nombres de campo.
+const extraerTokenCaptcha = (body: any): string | undefined =>
+  body?.turnstileToken || body?.['cf-turnstile-response'];
 
 export const register = async (req: Request, res: Response, next: NextFunction) => {
   try {
+    await TurnstileService.verify(extraerTokenCaptcha(req.body), req.ip);
+
     const nuevoUsuario = await AuthService.register(req.body);
     res.status(201).json({
       status: 'success',
@@ -10,7 +20,9 @@ export const register = async (req: Request, res: Response, next: NextFunction) 
       data: nuevoUsuario
     });
   } catch (error: any) {
-    if (error.message === 'El correo electrónico ya está registrado') {
+    if (CAPTCHA_ERRORS.includes(error.message)) {
+      res.status(400).json({ status: 'error', message: error.message });
+    } else if (error.message === 'El correo electrónico ya está registrado') {
       res.status(409).json({ status: 'error', message: error.message });
     } else {
       next(error);
@@ -20,6 +32,8 @@ export const register = async (req: Request, res: Response, next: NextFunction) 
 
 export const login = async (req: Request, res: Response, next: NextFunction) => {
   try {
+    await TurnstileService.verify(extraerTokenCaptcha(req.body), req.ip);
+
     const result = await AuthService.login(req.body);
     res.status(200).json({
       status: 'success',
@@ -27,8 +41,12 @@ export const login = async (req: Request, res: Response, next: NextFunction) => 
       data: result
     });
   } catch (error: any) {
-    const status = error.message.includes('Suspendida') ? 403 : 401;
-    res.status(status).json({ status: 'error', message: error.message });
+    if (CAPTCHA_ERRORS.includes(error.message)) {
+      res.status(400).json({ status: 'error', message: error.message });
+    } else {
+      const status = error.message.includes('Suspendida') ? 403 : 401;
+      res.status(status).json({ status: 'error', message: error.message });
+    }
   }
 };
 
