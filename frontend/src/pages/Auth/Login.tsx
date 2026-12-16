@@ -21,6 +21,8 @@ export default function Login() {
   const [error, setError] = useState('');
   const [cargando, setCargando] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState('');
+  // Cambia tras cada envío para montar un widget nuevo: el token anterior ya se gastó.
+  const [intentoCaptcha, setIntentoCaptcha] = useState(0);
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
@@ -83,6 +85,8 @@ export default function Login() {
       setError(mensajeDeError(err));
     } finally {
       setCargando(false);
+      setTurnstileToken('');
+      setIntentoCaptcha((n) => n + 1);
     }
   };
 
@@ -292,7 +296,7 @@ export default function Login() {
           </div>
         </div>
 
-        <Turnstile onVerify={setTurnstileToken} />
+        <Turnstile key={intentoCaptcha} onVerify={setTurnstileToken} />
 
         <div className="pt-2">
           <button

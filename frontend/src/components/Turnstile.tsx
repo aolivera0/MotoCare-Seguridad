@@ -40,6 +40,9 @@ interface TurnstileProps {
 /**
  * Renderiza el widget de Cloudflare Turnstile.
  * Si VITE_TURNSTILE_SITE_KEY está vacía, no renderiza nada (dev sin llaves).
+ *
+ * Cada token sirve para UNA verificación en el servidor. Tras enviar un formulario, la página
+ * debe descartar el token y montar un widget nuevo (cambiando su `key`) para obtener otro.
  */
 export default function Turnstile({ onVerify }: TurnstileProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -59,6 +62,9 @@ export default function Turnstile({ onVerify }: TurnstileProps) {
       widgetIdRef.current = window.turnstile.render(containerRef.current, {
         sitekey: SITE_KEY,
         callback: (token: string) => onVerify(token),
+        // Un token caducado (5 min) o un error del widget ya no sirven: se descarta el anterior.
+        'expired-callback': () => onVerify(''),
+        'error-callback': () => onVerify(''),
       });
     });
 

@@ -8,6 +8,8 @@ import { register } from "../../services/auth.service";
 export default function Registro() {
   const [rol, setRol] = useState<'Comprador' | 'Vendedor'>('Comprador');
   const [turnstileToken, setTurnstileToken] = useState('');
+  // Cambia tras cada envío fallido para montar un widget nuevo: el token anterior ya se gastó.
+  const [intentoCaptcha, setIntentoCaptcha] = useState(0);
   const [formData, setFormData] = useState({
     nombres: '',
     apellidos: '',
@@ -62,6 +64,8 @@ export default function Registro() {
       } else {
         setError(err.response?.data?.message || err.message || 'Ocurrió un error inesperado');
       }
+      setTurnstileToken('');
+      setIntentoCaptcha((n) => n + 1);
     } finally {
       setCargando(false);
     }
@@ -214,7 +218,7 @@ export default function Registro() {
           </label>
         </div>
 
-        <Turnstile onVerify={setTurnstileToken} />
+        <Turnstile key={intentoCaptcha} onVerify={setTurnstileToken} />
 
         <div>
           <button
