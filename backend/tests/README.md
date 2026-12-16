@@ -1,6 +1,11 @@
-# Pruebas de seguridad: RNF-07 y RNF-10
+# Pruebas de seguridad
 
-Estas pruebas se escribieron **antes** de implementar los requisitos. Describen el comportamiento esperado, así que:
+Hay dos baterías:
+
+- **Jest** (`npm run test:seguridad`, esta carpeta): validación de entradas (RNF-07), auditoría (RNF-10), rate limiting, bloqueo de cuenta, CAPTCHA, cabeceras, CORS, política de contraseñas y autorización sobre productos.
+- **`npm run test:security`** (`scripts/security-tests.ts`, de la rama de Camilo): gestión de secretos, recuperación de contraseña y 2FA. Usa la base de datos de desarrollo y algunas pruebas la modifican (cambian contraseñas, activan 2FA), así que antes de cada corrida hay que reiniciarla: `npm run db:init && npm run db:seed && npm run test:security`.
+
+Las pruebas de RNF-07 y RNF-10 se escribieron **antes** de implementar los requisitos. Describen el comportamiento esperado, así que:
 
 - sobre el código original (tag `linea-base`) fallan, y la salida de Jest muestra lo que el sistema hace hoy;
 - al terminar la implementación deben pasar todas.
@@ -12,18 +17,21 @@ Las dos salidas, guardadas en `evidencias/antes/` y `evidencias/despues/`, son l
 Requisitos: Docker y Node 22 o superior. Node 22 hace falta para levantar el backend con `npm run start:pruebas`, porque `uuid` 14 solo se publica como ESM.
 
 ```bash
-docker compose up -d db          # desde la raíz del repo
 cd backend && npm ci
+npm run secrets:generate         # crea backend/.env con secretos y contraseña de BD propios
+docker compose up -d db          # desde la raíz del repo
 npm run test:seguridad
 ```
 
-Cada ejecución reinicia la base de datos `motocare_test` (dentro del mismo contenedor) con `init.sql` y `seed.sql`. No toca la base de datos de desarrollo. Para usar otra base de datos, define `TEST_DATABASE_URL` (también la usa `npm run start:pruebas`). Por ejemplo, si el puerto 5432 está ocupado por otro proyecto:
+Cada ejecución reinicia la base de datos `motocare_test` (en el mismo servidor que `DATABASE_URL` de `backend/.env`) con `init.sql`, las migraciones y `seed.sql`. No toca la base de datos de desarrollo. Para usar otra base de datos, define `TEST_DATABASE_URL` (también la usa `npm run start:pruebas`). Por ejemplo, si el puerto 5432 está ocupado por otro proyecto:
 
 ```bash
 docker run -d --name motocare_pruebas_db -p 127.0.0.1:5433:5432 \
-  -e POSTGRES_USER=motocare_user -e POSTGRES_PASSWORD=motocare_password postgres:15-alpine
-export TEST_DATABASE_URL=postgresql://motocare_user:motocare_password@localhost:5433/motocare_test
+  -e POSTGRES_USER=motocare_user -e POSTGRES_PASSWORD="$(openssl rand -hex 16)" postgres:15-alpine
+export TEST_DATABASE_URL=postgresql://motocare_user:<la contraseña de arriba>@localhost:5433/motocare_test
 ```
+
+La contraseña `motocare_password` del proyecto original ya no sirve: `config/env.ts` se niega a arrancar con ella.
 
 ### Repetir el "antes" en cualquier momento
 
@@ -45,6 +53,12 @@ cd ../linea-base/backend && npm ci && npm run test:seguridad
 | A-01 a A-05 | RNF-10 | Qué eventos se registran y que no se guarden secretos |
 | A-12 | RNF-10 | Cambio de contraseña e imagen de producto. Se agregó después de la línea base; antes también fallaba, porque la tabla no existía |
 | A-06 a A-11 | RNF-10 | Integridad de la cadena HMAC, detección de cambios y borrados, solo inserción, concurrencia |
+| L-01 a L-03 | Rate limiting | 429 al sexto login y al superar el límite global; cambiar `X-Forwarded-For` no reinicia el contador |
+| B-01 a B-04 | Bloqueo de cuenta | Bloqueo tras 5 fallos, también con intentos simultáneos; misma respuesta para cuenta bloqueada, contraseña errónea y correo inexistente; un login correcto reinicia el contador |
+| C-01 a C-05 | CAPTCHA | Login, registro y recuperación de contraseña exigen un token de Turnstile válido (Cloudflare se simula) |
+| H-01 a H-05 | Cabeceras y errores | Helmet, CORS por lista blanca, límite de 10 KB, errores internos sin detalles y sin trazas en el log por errores esperados |
+| P-01 a P-05 | Contraseñas | Política de composición, límite en bytes, contraseñas comunes con adornos y la misma política al restablecer |
+| Z-01 a Z-04 | Autorización | Un vendedor solo elimina sus productos; el administrador, cualquiera |
 
 V-12 (sqlmap) es una prueba manual: ver `evidencias/README.md`.
 
@@ -70,7 +84,7 @@ La implementación debe cumplir lo siguiente para que las pruebas A-xx pasen.
 | `hmac_prev` | `CHAR(64)` | HMAC del registro anterior (`'0' × 64` en el primero) |
 | `hmac` | `CHAR(64)` | HMAC de este registro |
 
-**Acciones:** `LOGIN`, `REGISTRO`, `SOLICITUD_RECUPERACION`, `CAMBIO_PASSWORD`, `TOKEN_INVALIDO`, `ACCESO_DENEGADO`, `VALIDACION_FALLIDA`, `CAMBIO_ESTADO_USUARIO`, `PRODUCTO_CREADO`, `PRODUCTO_APROBADO`, `PRODUCTO_ELIMINADO`, `PRODUCTO_IMAGEN`, `PEDIDO_CREADO`, `PAGO_CONFIRMADO`.
+**Acciones:** `LOGIN`, `REGISTRO`, `SOLICITUD_RECUPERACION`, `CAMBIO_PASSWORD`, `TOKEN_INVALIDO`, `ACCESO_DENEGADO`, `VALIDACION_FALLIDA`, `CAMBIO_ESTADO_USUARIO`, `PRODUCTO_CREADO`, `PRODUCTO_APROBADO`, `PRODUCTO_ELIMINADO`, `PRODUCTO_IMAGEN`, `PEDIDO_CREADO`, `PAGO_CONFIRMADO`, `CUENTA_BLOQUEADA`, `MFA_VERIFICACION`, `MFA_ACTIVADO`, `MFA_DESACTIVADO`, `MFA_CODIGOS_REGENERADOS`.
 
 **HMAC.** Con la clave `K = Buffer.from(process.env.AUDIT_HMAC_KEY, 'hex')` (32 bytes):
 
