@@ -90,6 +90,21 @@ describe('Bloqueo de cuenta por intentos fallidos', () => {
   });
 });
 
+describe('Bloqueo de cuenta: intentos simultáneos', () => {
+  test('B-04 · 5 contraseñas erróneas enviadas a la vez también bloquean la cuenta', async () => {
+    // Si el contador se lee y se escribe en pasos separados, todos los intentos leen 0,
+    // escriben 1 y el atacante obtiene intentos ilimitados disparándolos en paralelo.
+    const correo = await crearUsuario('B-04');
+    await Promise.all(Array.from({ length: 5 }, () => intentar('B-04', correo, 'Incorrecta#1234')));
+
+    const r = await bd.query(
+      'SELECT bloqueado_hasta > CURRENT_TIMESTAMP AS bloqueada FROM "Usuario" WHERE correo = $1', [correo],
+    );
+    expect(r.rows[0].bloqueada).toBe(true);
+    esperarEstado(await intentar('B-04', correo, CLAVE_VALIDA), 401);
+  });
+});
+
 describe('CAPTCHA (Cloudflare Turnstile)', () => {
   const siteverify = axios.post as unknown as jest.Mock;
 

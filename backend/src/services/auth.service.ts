@@ -47,7 +47,7 @@ export interface UsuarioToken {
 export class AuthService {
   // Bloqueo por fuerza bruta a nivel de cuenta: 5 contraseñas erróneas seguidas → 15 minutos.
   static readonly MAX_INTENTOS = 5;
-  static readonly BLOQUEO_MS = 15 * 60 * 1000;
+  static readonly MINUTOS_BLOQUEO = 15;
 
   // -------------------------------------------------------------------------
   // Emisión de tokens
@@ -122,7 +122,8 @@ export class AuthService {
   static async login(data: LoginInput) {
     const result = await db.query(
       `SELECT id_usuario, nombres, apellidos, correo, password_hash, rol, estado, created_at,
-              token_version, totp_habilitado, intentos_fallidos, bloqueado_hasta
+              token_version, totp_habilitado,
+              coalesce(bloqueado_hasta > CURRENT_TIMESTAMP, false) AS bloqueada
          FROM "Usuario" WHERE lower(correo) = $1`,
       [data.correo]
     );
@@ -137,35 +138,39 @@ export class AuthService {
     }
 
     // Cuenta bloqueada: se niega el acceso aunque la contraseña sea correcta, con la misma respuesta.
-    if (usuario.bloqueado_hasta && new Date(usuario.bloqueado_hasta) > new Date()) {
+    if (usuario.bloqueada) {
       throw new CredencialesInvalidasError('cuenta bloqueada');
     }
 
     if (!passwordValida) {
-      // Contraseña incorrecta: incrementar el contador y bloquear al alcanzar el umbral.
-      const intentos = (usuario.intentos_fallidos ?? 0) + 1;
-      if (intentos >= AuthService.MAX_INTENTOS) {
-        const bloqueoHasta = new Date(Date.now() + AuthService.BLOQUEO_MS);
-        await db.query(
-          'UPDATE "Usuario" SET intentos_fallidos = 0, bloqueado_hasta = $1 WHERE id_usuario = $2',
-          [bloqueoHasta, usuario.id_usuario]
-        );
-        throw new CredencialesInvalidasError('bloqueo activado');
-      }
-      await db.query(
-        'UPDATE "Usuario" SET intentos_fallidos = $1 WHERE id_usuario = $2',
-        [intentos, usuario.id_usuario]
+      // Contraseña incorrecta: se suma el fallo y se bloquea al llegar al umbral en un solo UPDATE.
+      // Leer el contador y escribirlo en pasos separados permitía que intentos en paralelo leyeran
+      // todos el mismo valor y nunca se llegara al bloqueo. Aquí Postgres serializa las filas: cada
+      // UPDATE suma sobre el resultado del anterior. Si otro intento ya bloqueó la cuenta, no hay fila.
+      const fallo = await db.query(
+        `UPDATE "Usuario"
+            SET intentos_fallidos = CASE WHEN intentos_fallidos + 1 >= $2 THEN 0 ELSE intentos_fallidos + 1 END,
+                bloqueado_hasta   = CASE WHEN intentos_fallidos + 1 >= $2
+                                         THEN CURRENT_TIMESTAMP + make_interval(mins => $3)
+                                         ELSE bloqueado_hasta END
+          WHERE id_usuario = $1
+            AND (bloqueado_hasta IS NULL OR bloqueado_hasta <= CURRENT_TIMESTAMP)
+          RETURNING coalesce(bloqueado_hasta > CURRENT_TIMESTAMP, false) AS bloqueada`,
+        [usuario.id_usuario, AuthService.MAX_INTENTOS, AuthService.MINUTOS_BLOQUEO]
       );
-      throw new CredencialesInvalidasError('contraseña incorrecta');
+      if (fallo.rows.length === 0) throw new CredencialesInvalidasError('cuenta bloqueada');
+      throw new CredencialesInvalidasError(fallo.rows[0].bloqueada ? 'bloqueo activado' : 'contraseña incorrecta');
     }
 
-    // Contraseña correcta: limpiar contador y bloqueo.
-    if (usuario.intentos_fallidos !== 0 || usuario.bloqueado_hasta !== null) {
-      await db.query(
-        'UPDATE "Usuario" SET intentos_fallidos = 0, bloqueado_hasta = NULL WHERE id_usuario = $1',
-        [usuario.id_usuario]
-      );
-    }
+    // Contraseña correcta: limpiar el contador, salvo que otro intento haya bloqueado la cuenta
+    // mientras se verificaba la contraseña (en ese caso tampoco se entra).
+    const limpio = await db.query(
+      `UPDATE "Usuario" SET intentos_fallidos = 0, bloqueado_hasta = NULL
+        WHERE id_usuario = $1 AND (bloqueado_hasta IS NULL OR bloqueado_hasta <= CURRENT_TIMESTAMP)
+        RETURNING id_usuario`,
+      [usuario.id_usuario]
+    );
+    if (limpio.rows.length === 0) throw new CredencialesInvalidasError('cuenta bloqueada');
 
     if (usuario.estado === 'Suspendido') {
       throw new HttpError(403, 'Tu cuenta ha sido suspendida. Contacta a soporte.');
@@ -182,7 +187,7 @@ export class AuthService {
       };
     }
 
-    const { password_hash, token_version, intentos_fallidos, bloqueado_hasta, ...usuarioSinPassword } = usuario;
+    const { password_hash, token_version, bloqueada, ...usuarioSinPassword } = usuario;
     return { usuario: usuarioSinPassword, token: AuthService.emitirSesion(usuario) };
   }
 

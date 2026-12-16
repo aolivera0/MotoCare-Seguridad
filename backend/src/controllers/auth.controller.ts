@@ -76,7 +76,7 @@ export const login = async (req: Request, res: Response, next: NextFunction) => 
     if (error instanceof CredencialesInvalidasError && error.motivo === 'bloqueo activado') {
       await auditar(req, {
         accion: 'CUENTA_BLOQUEADA', resultado: 'EXITO', correo: req.body.correo,
-        detalle: { intentos: AuthService.MAX_INTENTOS, minutos: AuthService.BLOQUEO_MS / 60_000 },
+        detalle: { intentos: AuthService.MAX_INTENTOS, minutos: AuthService.MINUTOS_BLOQUEO },
       });
     }
     responderError(error, res, next);
