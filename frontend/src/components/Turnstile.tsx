@@ -15,21 +15,33 @@ declare global {
   }
 }
 
-/** Carga el script de Turnstile una sola vez. */
+let cargaScript: Promise<void> | null = null;
+
+/**
+ * Carga el script de Turnstile una sola vez. Todas las llamadas esperan la misma promesa:
+ * antes, si la etiqueta ya existía se resolvía de inmediato aunque el script siguiera
+ * descargándose, y el widget no se dibujaba (pasaba siempre en desarrollo con StrictMode,
+ * y en producción al cambiar de página antes de que terminara la descarga).
+ */
 function cargarScript(): Promise<void> {
-  return new Promise((resolve) => {
-    if (document.getElementById(SCRIPT_ID)) {
-      resolve();
-      return;
-    }
-    const script = document.createElement('script');
-    script.id = SCRIPT_ID;
-    script.src = SCRIPT_SRC;
-    script.async = true;
-    script.defer = true;
-    script.onload = () => resolve();
-    document.head.appendChild(script);
-  });
+  if (window.turnstile) return Promise.resolve();
+  if (!cargaScript) {
+    cargaScript = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.id = SCRIPT_ID;
+      script.src = SCRIPT_SRC;
+      script.async = true;
+      script.defer = true;
+      script.onload = () => resolve();
+      script.onerror = () => {
+        cargaScript = null; // permite reintentar al volver a montar el widget
+        script.remove();
+        reject(new Error('No se pudo cargar Cloudflare Turnstile'));
+      };
+      document.head.appendChild(script);
+    });
+  }
+  return cargaScript;
 }
 
 interface TurnstileProps {
@@ -66,7 +78,7 @@ export default function Turnstile({ onVerify }: TurnstileProps) {
         'expired-callback': () => onVerify(''),
         'error-callback': () => onVerify(''),
       });
-    });
+    }).catch((error) => console.error('[Turnstile]', error.message));
 
     return () => {
       cancelado = true;

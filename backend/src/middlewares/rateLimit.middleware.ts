@@ -1,4 +1,4 @@
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 import { config } from '../config/env';
 
 const ventanaMs = config.RATE_LIMIT_WINDOW_MINUTES * 60 * 1000;
