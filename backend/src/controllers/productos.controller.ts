@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { ProductoService } from '../services/productos.service';
 import { uploadImageToS3 } from '../config/s3.config';
 import { auditar } from '../services/auditoria.service';
+import { HttpError } from '../utils/http-error';
 
 export const crearProducto = async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -124,7 +125,7 @@ export const obtenerCategorias = async (req: Request, res: Response, next: NextF
 export const eliminarProducto = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { id } = req.params;
-    const productoEliminado = await ProductoService.eliminarProducto(Number(id));
+    const productoEliminado = await ProductoService.eliminarProducto(Number(id), req.user!);
     await auditar(req, { accion: 'PRODUCTO_ELIMINADO', resultado: 'EXITO', id_recurso: id as string });
     res.status(200).json({
       status: 'success',
@@ -132,6 +133,13 @@ export const eliminarProducto = async (req: Request, res: Response, next: NextFu
       data: productoEliminado
     });
   } catch (error) {
+    // Un 404 aquí también cubre el producto de otro vendedor: queda como intento denegado.
+    if (error instanceof HttpError) {
+      await auditar(req, {
+        accion: 'PRODUCTO_ELIMINADO', resultado: error.status === 404 ? 'DENEGADO' : 'FALLO',
+        id_recurso: req.params.id as string, detalle: { motivo: error.message },
+      });
+    }
     next(error);
   }
 };
