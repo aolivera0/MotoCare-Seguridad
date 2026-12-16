@@ -9,7 +9,7 @@ export const api = () => request(app);
 /** Conexión directa a la BD de pruebas (superusuario), para preparar datos y revisar resultados. */
 export const bd = new Pool({ connectionString: process.env.DATABASE_URL });
 
-/** Cuentas del seed (ver credenciales.txt). */
+/** Cuentas del seed (ver seed.sql). */
 export const CUENTAS = {
   admin: { correo: 'admin@motocare.com', password: 'admin123' },
   vendedor: { correo: 'carlos@motocare.com', password: 'admin123' },
