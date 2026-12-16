@@ -1,5 +1,6 @@
 import express, { Application, Request, Response, NextFunction } from 'express';
 import cors from 'cors';
+import helmet from 'helmet';
 import { config } from './config/env'; // RNF-01: entorno validado (reemplaza 'dotenv/config')
 
 import healthRoutes from './routes/health.routes';
@@ -14,11 +15,53 @@ import { authLimiter, globalLimiter } from './middlewares/rateLimit.middleware';
 
 const app: Application = express();
 
-// Middlewares Globales
-// CORS limitado al frontend oficial (antes aceptaba cualquier origen)
-app.use(cors({ origin: config.FRONTEND_URL }));
+// RNF-08 · 1. Cabeceras HTTP seguras (Helmet)
 app.disable('x-powered-by');
-app.use(express.json({ limit: '10kb' })); // Parseo de JSON en body (con límite de tamaño)
+app.use(
+  helmet({
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        imgSrc: ["'self'", 'data:', 'https://*.amazonaws.com'],
+        scriptSrc: ["'self'"],
+        objectSrc: ["'none'"],
+        frameAncestors: ["'none'"],
+      },
+    },
+    frameguard: { action: 'deny' },
+    noSniff: true,
+    hsts: {
+      maxAge: 31536000, // 1 año
+      includeSubDomains: true,
+      preload: true,
+    },
+    crossOriginResourcePolicy: { policy: 'cross-origin' }, // Permite mostrar imágenes desde S3
+  })
+);
+
+// 2. CORS restringido por lista blanca (ALLOWED_ORIGINS; por defecto, solo FRONTEND_URL)
+const allowedOrigins = config.allowedOrigins;
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      // Permite peticiones sin cabecera Origin (ej. curl, Postman, healthchecks) o desde orígenes autorizados
+      if (!origin || allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+      const corsError: any = new Error(`Origen no permitido por la política CORS: ${origin}`);
+      corsError.status = 403;
+      return callback(corsError);
+    },
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
+    credentials: true,
+  })
+);
+
+// 3. Parseo de JSON con límite de tamaño. Las imágenes van por multipart (multer),
+//    así que ningún cuerpo JSON legítimo se acerca a 10 KB.
+app.use(express.json({ limit: '10kb' }));
 
 // Iniciar el Worker en Segundo Plano (Mantenimiento PRO).
 // En las pruebas no se arranca: su tarea de cron mantendría vivo el proceso de Jest.

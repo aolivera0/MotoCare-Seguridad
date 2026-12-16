@@ -55,4 +55,4 @@ export const correo = z
  * caracteres, porque una ñ, una tilde o un emoji ocupan más de un byte en UTF-8.
  */
 export const cabeEnBcrypt = (password: string) => Buffer.byteLength(password, 'utf8') <= 72;
-export const MENSAJE_BCRYPT = 'La contraseña no puede superar 72 bytes';
+export const MENSAJE_BCRYPT = 'La contraseña no puede superar 72 bytes (las tildes y la ñ cuentan doble).';

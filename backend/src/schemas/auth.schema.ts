@@ -7,10 +7,19 @@ import { correo, nombrePersona, cabeEnBcrypt, MENSAJE_BCRYPT } from './common.sc
  */
 const turnstileToken = z.string().max(2048, 'Token anti-bot inválido').optional();
 
-/** Contraseña nueva (registro y restablecimiento). */
-const passwordNueva = z
+/**
+ * RNF-02 · Política de contraseñas para toda contraseña NUEVA (registro y restablecimiento):
+ * mínimo 10 caracteres, con mayúscula, minúscula, número y carácter especial.
+ * El máximo se mide en bytes y no en caracteres: bcrypt solo usa los primeros 72 bytes,
+ * y una ñ o una tilde ocupan dos (ver cabeEnBcrypt).
+ */
+export const passwordPolicy = z
   .string({ message: 'La contraseña es requerida' })
-  .min(6, 'La contraseña debe tener al menos 6 caracteres')
+  .min(10, 'La contraseña debe tener mínimo 10 caracteres.')
+  .regex(/[A-Z]/, 'Debe incluir al menos una letra mayúscula.')
+  .regex(/[a-z]/, 'Debe incluir al menos una letra minúscula.')
+  .regex(/[0-9]/, 'Debe incluir al menos un número.')
+  .regex(/[^A-Za-z0-9]/, 'Debe incluir al menos un carácter especial (!@#$%^&*).')
   .refine(cabeEnBcrypt, MENSAJE_BCRYPT);
 
 // RNF-07: objetos estrictos (un campo desconocido se rechaza) y datos normalizados.
@@ -18,7 +27,7 @@ export const registerSchema = z.strictObject({
   nombres: nombrePersona,
   apellidos: nombrePersona,
   correo,
-  password: passwordNueva,
+  password: passwordPolicy,
   // Permitimos que el frontend elija Comprador o Vendedor. No Admin.
   rol: z.enum(['Comprador', 'Vendedor'], {
     message: 'El rol debe ser Comprador o Vendedor'
@@ -48,7 +57,7 @@ export const forgotPasswordSchema = z.strictObject({
  */
 export const resetPasswordSchema = z.strictObject({
   token: z.string().regex(/^[A-Za-z0-9_-]{43}$/, "El enlace de recuperación no es válido"),
-  password: passwordNueva,
+  password: passwordPolicy,
 });
 
 // ---------------------------------------------------------------------------

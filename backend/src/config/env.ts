@@ -86,6 +86,8 @@ const esquemaEntorno = z
     // --- Parámetros de seguridad (no secretos) ------------------------------
     /** URL pública del frontend: se usa para construir el enlace de recuperación. */
     FRONTEND_URL: z.string().url().default('http://localhost:5173'),
+    /** Orígenes que CORS acepta (RNF-08), separados por coma. Vacío: solo FRONTEND_URL. */
+    ALLOWED_ORIGINS: z.string().optional(),
     /** Vida del token de recuperación (RNF-08). 15 min en producción; 1 min para CP-17. */
     RESET_TOKEN_TTL_MINUTES: z.coerce.number().int().min(1).max(60).default(15),
     /** Roles para los que el segundo factor es OBLIGATORIO (RNF-14). Separados por coma. */
@@ -148,6 +150,8 @@ export const config = Object.freeze({
   mfaRequiredRoles: env.MFA_REQUIRED_ROLES.split(',').map((r) => r.trim()).filter(Boolean),
   /** Clave de cifrado como Buffer de 32 bytes, lista para crypto.createCipheriv. */
   dataEncryptionKey: Buffer.from(env.DATA_ENCRYPTION_KEY, 'hex'),
+  /** Lista blanca de CORS: ALLOWED_ORIGINS o, si no se define, el FRONTEND_URL. */
+  allowedOrigins: (env.ALLOWED_ORIGINS || env.FRONTEND_URL).split(',').map((o) => o.trim()).filter(Boolean),
   /** Clave HMAC del registro de auditoría como Buffer de 32 bytes (RNF-10). */
   auditHmacKey: Buffer.from(env.AUDIT_HMAC_KEY, 'hex'),
 });
