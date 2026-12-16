@@ -138,6 +138,16 @@ describe('CAPTCHA (Cloudflare Turnstile)', () => {
     expect(params.get('response')).toBe(TOKEN_OK);
   });
 
+  test('C-05 · La recuperación de contraseña también exige el CAPTCHA', async () => {
+    const correo = await crearUsuario('C-05');
+    const recuperar = (cuerpo: object) =>
+      api().post('/api/auth/forgot-password').set('User-Agent', UA('C-05')).send({ correo, ...cuerpo });
+
+    esperarEstado(await recuperar({}), 400);
+    esperarEstado(await recuperar({ turnstileToken: 'token-falsificado' }), 400);
+    esperarEstado(await recuperar({ turnstileToken: TOKEN_OK }), 200);
+  });
+
   test('C-04 · El registro también exige el CAPTCHA', async () => {
     const datos = { nombres: 'Ana', apellidos: 'Prueba', password: CLAVE_VALIDA, rol: 'Comprador' };
     const sinToken = await api().post('/api/auth/register').set('User-Agent', UA('C-04'))

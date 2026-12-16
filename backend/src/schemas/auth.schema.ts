@@ -48,6 +48,7 @@ export type LoginInput = z.infer<typeof loginSchema>;
 
 export const forgotPasswordSchema = z.strictObject({
   correo,
+  turnstileToken,
 });
 
 /**

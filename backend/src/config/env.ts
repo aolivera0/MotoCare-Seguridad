@@ -129,6 +129,15 @@ const esquemaEntorno = z
         message: 'JWT_SECRET, JWT_MFA_SECRET, DATA_ENCRYPTION_KEY y AUDIT_HMAC_KEY deben ser distintos entre sí',
       });
     }
+    // Sin TURNSTILE_SECRET el CAPTCHA se omite (pensado para desarrollo local). En producción
+    // eso dejaría el login sin protección anti-bot sin que nadie lo note, así que no se arranca.
+    if (env.NODE_ENV === 'production' && !env.TURNSTILE_SECRET) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['TURNSTILE_SECRET'],
+        message: 'es obligatorio en producción: sin él el CAPTCHA del login, el registro y la recuperación no se verifica',
+      });
+    }
   });
 
 const resultado = esquemaEntorno.safeParse(process.env);

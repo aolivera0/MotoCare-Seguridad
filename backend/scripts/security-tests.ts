@@ -87,6 +87,10 @@ async function main() {
   r = await arrancarAislado({ ...base, DATABASE_URL: 'postgresql://motocare_user:motocare_password@127.0.0.1:5432/db', JWT_SECRET: hex() });
   check('CP-01f', 'Rechaza la contraseña de BD por defecto', r.code === 1 && /motocare_password/.test(r.salida));
 
+  r = await arrancarAislado({ ...base, JWT_SECRET: hex(), NODE_ENV: 'production', TURNSTILE_SECRET: '' });
+  check('CP-01g', 'En producción no arranca sin TURNSTILE_SECRET (el CAPTCHA no se omite en silencio)',
+    r.code === 1 && /TURNSTILE_SECRET/.test(r.salida) && !r.puertoAbierto);
+
   const compose = fs.readFileSync(path.join(BACKEND, '..', 'docker-compose.yml'), 'utf8');
   check('CP-02b', 'docker-compose publica PostgreSQL solo en 127.0.0.1 y sin contraseña fija',
     compose.includes('"127.0.0.1:5432:5432"') && !compose.includes('motocare_password') && compose.includes('POSTGRES_PASSWORD:?'));

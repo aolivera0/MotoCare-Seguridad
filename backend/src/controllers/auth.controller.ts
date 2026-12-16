@@ -15,7 +15,7 @@ const motivo = (error: unknown) => {
  * RNF-01 · CAPTCHA: valida el token de Cloudflare Turnstile antes de tocar la base de datos.
  * Si falla, responde 400, lo registra en la auditoría y devuelve false.
  */
-const superaCaptcha = async (req: Request, res: Response, accion: 'LOGIN' | 'REGISTRO') => {
+const superaCaptcha = async (req: Request, res: Response, accion: 'LOGIN' | 'REGISTRO' | 'SOLICITUD_RECUPERACION') => {
   if (await verificarTurnstile(req.body.turnstileToken, req.ip)) return true;
   await auditar(req, { accion, resultado: 'FALLO', correo: req.body.correo, detalle: { motivo: 'verificación anti-bot fallida' } });
   res.status(400).json({ status: 'error', message: 'Verificación anti-bot fallida.' });
@@ -88,6 +88,10 @@ const MENSAJE_RECUPERACION =
   'Si el correo está registrado, recibirás un enlace para restablecer tu contraseña.';
 
 export const forgotPassword = async (req: Request, res: Response) => {
+  // RNF-01: sin CAPTCHA, un bot podría usar este endpoint para enviar correos en masa a
+  // cualquier dirección. El rechazo no depende del correo, así que no sirve para enumerar.
+  if (!(await superaCaptcha(req, res, 'SOLICITUD_RECUPERACION'))) return;
+
   // RNF-08: la respuesta se envía de inmediato y es idéntica en código y cuerpo
   // para correos existentes e inexistentes. El trabajo (BD + envío del correo)
   // continúa en segundo plano, así el tiempo de respuesta tampoco delata si el

@@ -34,6 +34,7 @@ export interface RegisterData {
 
 export interface ForgotPasswordData {
   correo: string;
+  turnstileToken?: string;
 }
 
 export interface ResetPasswordData {
