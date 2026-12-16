@@ -1,4 +1,5 @@
 import { db } from '../utils/db';
+import { HttpError } from '../utils/http-error';
 
 export class MotosService {
   /**
@@ -52,7 +53,7 @@ export class MotosService {
     const result = await db.query(query, [id_moto_usuario, id_usuario]);
 
     if (result.rowCount === 0) {
-      throw new Error("La motocicleta no existe o no pertenece al usuario.");
+      throw new HttpError(404, "La motocicleta no existe o no pertenece al usuario.");
     }
 
     return result.rows[0];

@@ -25,7 +25,8 @@ const AuthLayout = ({ children }: { children: React.ReactNode, isLogin?: boolean
         </div>
 
         {/* Lado Derecho: Formulario */}
-        <div className="md:w-7/12 p-8 sm:p-14 flex flex-col justify-center bg-white relative">
+        {/* overflow-y-auto + my-auto: centra el contenido corto y permite desplazar el largo (p. ej. QR de 2FA) */}
+        <div className="md:w-7/12 p-8 sm:p-14 flex flex-col bg-white relative md:overflow-y-auto">
           {/* Logo visible solo en móviles */}
           <div className="md:hidden flex justify-center mb-8">
              <span className="text-3xl font-extrabold tracking-tight text-[var(--text-dark)] flex items-center gap-1">
@@ -37,7 +38,7 @@ const AuthLayout = ({ children }: { children: React.ReactNode, isLogin?: boolean
             </span>
           </div>
           
-          <div className="w-full max-w-sm mx-auto">
+          <div className="w-full max-w-sm mx-auto my-auto">
             {children}
           </div>
         </div>

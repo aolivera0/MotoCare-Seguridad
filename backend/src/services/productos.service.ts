@@ -1,4 +1,5 @@
 import { db, pool } from '../utils/db';
+import { HttpError } from '../utils/http-error';
 import { CrearProductoInput } from '../schemas/producto.schema';
 
 export class ProductoService {
@@ -63,7 +64,7 @@ export class ProductoService {
     `;
     const result = await db.query(query, [imagen_url, id_producto, id_vendedor]);
     if (result.rows.length === 0) {
-      throw new Error('Producto no encontrado o no tienes permisos para editarlo');
+      throw new HttpError(404, 'Producto no encontrado o no tienes permisos para editarlo');
     }
     return result.rows[0];
   }
@@ -190,7 +191,7 @@ export class ProductoService {
     `;
     const result = await db.query(query, [id_producto]);
     if (result.rows.length === 0) {
-      throw new Error('Producto no encontrado');
+      throw new HttpError(404, 'Producto no encontrado');
     }
     return result.rows[0];
   }
@@ -204,57 +205,44 @@ export class ProductoService {
   }
 
 /**
- * Elimina un producto de la base de datos por su ID.
+ * Elimina un producto con sus compatibilidades y reseñas, en una sola transacción.
+ * Un vendedor solo puede eliminar sus propios productos; el administrador, cualquiera.
+ * Si el producto no existe o es de otro vendedor responde lo mismo (404), para no
+ * confirmar a un vendedor qué productos ajenos existen.
  */
-static async eliminarProducto(id_producto: number) {
+static async eliminarProducto(id_producto: number, solicitante: { id_usuario: number; rol: string }) {
+  // Una transacción necesita una sola conexión: con db.query cada sentencia podía ir por
+  // una conexión distinta del pool, y BEGIN/COMMIT no protegían nada.
+  const client = await db.connect();
   try {
-    await db.query('BEGIN');
+    await client.query('BEGIN');
 
-    // Eliminar compatibilidades del producto
-    await db.query(
-      `
-      DELETE FROM "ProductoCompatibilidad"
-      WHERE id_producto = $1
-      `,
+    const producto = await client.query(
+      'SELECT id_vendedor FROM "Producto" WHERE id_producto = $1 FOR UPDATE',
       [id_producto]
     );
-
-    // Eliminar reseñas (si existen)
-    await db.query(
-      `
-      DELETE FROM "ResenaProducto"
-      WHERE id_producto = $1
-      `,
-      [id_producto]
-    );
-
-    // Eliminar el producto
-    const result = await db.query(
-      `
-      DELETE FROM "Producto"
-      WHERE id_producto = $1
-      RETURNING *
-      `,
-      [id_producto]
-    );
-
-    if (result.rows.length === 0) {
-      throw new Error('Producto no encontrado');
+    const esDelSolicitante = producto.rows[0]?.id_vendedor === solicitante.id_usuario;
+    if (producto.rows.length === 0 || (solicitante.rol !== 'Admin' && !esDelSolicitante)) {
+      throw new HttpError(404, 'Producto no encontrado');
     }
 
-    await db.query('COMMIT');
+    await client.query('DELETE FROM "ProductoCompatibilidad" WHERE id_producto = $1', [id_producto]);
+    await client.query('DELETE FROM "ResenaProducto" WHERE id_producto = $1', [id_producto]);
+    const result = await client.query(
+      'DELETE FROM "Producto" WHERE id_producto = $1 RETURNING *',
+      [id_producto]
+    );
 
+    await client.query('COMMIT');
     return result.rows[0];
   } catch (error: any) {
-  await db.query('ROLLBACK');
-
-  if (error.code === '23503') {
-    throw new Error(
-      'No se puede eliminar el producto porque ya hace parte de uno o más pedidos.'
-    );
+    await client.query('ROLLBACK');
+    if (error.code === '23503') {
+      throw new HttpError(409, 'No se puede eliminar el producto porque ya hace parte de uno o más pedidos.');
+    }
+    throw error;
+  } finally {
+    client.release();
   }
-
-  throw error;
-  }
-  }
+}
 }

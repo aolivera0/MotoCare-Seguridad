@@ -13,11 +13,11 @@ router.get('/health', async (req: Request, res: Response) => {
       database: 'connected' 
     });
   } catch (error) {
-    console.error('Database connection failed:', error);
+    // El detalle (puede incluir host/usuario de la BD) queda solo en el servidor.
+    console.error('Database connection failed:', error instanceof Error ? error.message : error);
     res.status(500).json({ 
       status: 'error', 
-      message: 'MotoCare API is running, but database connection failed',
-      error: error instanceof Error ? error.message : String(error)
+      message: 'MotoCare API is running, but database connection failed'
     });
   }
 });

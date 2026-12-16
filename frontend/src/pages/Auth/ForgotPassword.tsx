@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import AuthLayout from "../../components/Layout/AuthLayout";
+import Turnstile from "../../components/Turnstile";
 import { forgotPassword } from "../../services/auth.service";
 
 export default function ForgotPassword() {
@@ -10,6 +11,9 @@ export default function ForgotPassword() {
   const [loading, setLoading] = useState(false);
   const [mensaje, setMensaje] = useState("");
   const [error, setError] = useState("");
+  const [turnstileToken, setTurnstileToken] = useState("");
+  // Cambia tras cada envío fallido para montar un widget nuevo: el token anterior ya se gastó.
+  const [intentoCaptcha, setIntentoCaptcha] = useState(0);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -21,6 +25,7 @@ export default function ForgotPassword() {
 
       await forgotPassword({
         correo,
+        turnstileToken: turnstileToken || undefined,
       });
 
       setMensaje(
@@ -36,6 +41,8 @@ export default function ForgotPassword() {
         err.response?.data?.message ||
           "No fue posible enviar el correo."
       );
+      setTurnstileToken("");
+      setIntentoCaptcha((n) => n + 1);
     } finally {
       setLoading(false);
     }
@@ -75,6 +82,8 @@ export default function ForgotPassword() {
             {error}
           </div>
         )}
+
+        <Turnstile key={intentoCaptcha} onVerify={setTurnstileToken} />
 
         <button
           type="submit"

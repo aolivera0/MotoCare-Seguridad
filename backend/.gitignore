@@ -5,3 +5,8 @@ node_modules
 /generated/prisma
 dist/
 /dist
+
+# RNF-01: secretos fuera del repositorio
+.env.*
+!.env.example
+.mail-outbox/

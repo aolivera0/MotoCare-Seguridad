@@ -1,6 +1,22 @@
 node_modules/
-.env
 dist/
 build/
 .DS_Store
 envolivera
+
+# ---- RNF-01: secretos y credenciales NUNCA se versionan ----
+# Archivos de entorno con valores reales (las plantillas *.env.example sí se versionan)
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+# Credenciales de prueba en texto plano
+credenciales.txt
+*.pem
+*.key
+# Bandeja de correo simulada en desarrollo (contiene enlaces de recuperación)
+backend/.mail-outbox/
+# Sesiones de sqlmap: contienen rutas locales absolutas
+evidencias/**/sesiones/

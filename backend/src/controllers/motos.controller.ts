@@ -1,5 +1,16 @@
 import { Request, Response } from 'express';
 import { MotosService } from '../services/motos.service';
+import { HttpError } from '../utils/http-error';
+
+/** Errores esperados (HttpError) con su mensaje; los demás, genéricos: su texto puede revelar la BD. */
+function responderError(error: unknown, res: Response) {
+  if (error instanceof HttpError) {
+    res.status(error.status).json({ error: error.message });
+    return;
+  }
+  console.error('[MOTOS]', error);
+  res.status(500).json({ error: 'Error interno del servidor' });
+}
 
 export class MotosController {
   static async obtenerCatalogo(req: Request, res: Response): Promise<void> {
@@ -7,7 +18,7 @@ export class MotosController {
       const catalogo = await MotosService.obtenerCatalogo();
       res.json(catalogo);
     } catch (error: any) {
-      res.status(500).json({ error: error.message });
+      responderError(error, res);
     }
   }
 
@@ -33,7 +44,7 @@ export class MotosController {
         moto: nuevaMoto 
       });
     } catch (error: any) {
-      res.status(500).json({ error: error.message });
+      responderError(error, res);
     }
   }
 
@@ -43,7 +54,7 @@ export class MotosController {
       const motos = await MotosService.obtenerMotosUsuario(id_usuario);
       res.json(motos);
     } catch (error: any) {
-      res.status(500).json({ error: error.message });
+      responderError(error, res);
     }
   }
 
@@ -59,9 +70,7 @@ export class MotosController {
       });
 
     } catch (error: any) {
-      res.status(500).json({
-        error: error.message
-      });
+      responderError(error, res);
     }
   }
 }

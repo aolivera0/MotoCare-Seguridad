@@ -1,6 +1,9 @@
 import { Router } from 'express';
 import { MotosController } from '../controllers/motos.controller';
 import { verificarToken, verificarRol } from '../middlewares/auth.middleware';
+import { validate } from '../middlewares/validate.middleware';
+import { agregarMotoSchema } from '../schemas/varios.schema';
+import { paramsId } from '../schemas/common.schema';
 
 const router = Router();
 
@@ -14,12 +17,12 @@ router.use(verificarToken);
 router.use(verificarRol(['Comprador']));
 
 // Crear una nueva moto en el garaje
-router.post('/', MotosController.agregarMoto);
+router.post('/', validate(agregarMotoSchema), MotosController.agregarMoto);
 
 // Obtener todas las motos del usuario autenticado
 router.get('/', MotosController.obtenerMotos);
 
 // Eliminar una moto del garaje del usuario autenticado
-router.delete('/:id', MotosController.eliminarMoto);
+router.delete('/:id', validate({ params: paramsId }), MotosController.eliminarMoto);
 
 export default router;

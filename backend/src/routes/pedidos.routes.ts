@@ -1,6 +1,9 @@
 import { Router } from 'express';
 import * as pedidosController from '../controllers/pedidos.controller';
 import { verificarToken } from '../middlewares/auth.middleware';
+import { validate } from '../middlewares/validate.middleware';
+import { crearPedidoSchema } from '../schemas/pedido.schema';
+import { paramsId } from '../schemas/common.schema';
 
 const router = Router();
 
@@ -11,7 +14,7 @@ router.post('/webhook', pedidosController.webhookMercadoPago);
 router.use(verificarToken);
 
 // Crear pedido y generar link de pago
-router.post('/', pedidosController.crearPedido);
+router.post('/', validate(crearPedidoSchema), pedidosController.crearPedido);
 
 // Obtener las ventas de un vendedor específico
 router.get('/vendedor/mis-ventas', pedidosController.obtenerMisVentas);
@@ -20,6 +23,6 @@ router.get('/vendedor/mis-ventas', pedidosController.obtenerMisVentas);
 router.get('/comprador/mis-compras', pedidosController.obtenerMisCompras);
 
 // Obtener pedido específico
-router.get('/:id', pedidosController.obtenerPedido);
+router.get('/:id', validate({ params: paramsId }), pedidosController.obtenerPedido);
 
 export default router;

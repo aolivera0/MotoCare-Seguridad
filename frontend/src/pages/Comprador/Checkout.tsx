@@ -51,10 +51,10 @@ const Checkout: React.FC = () => {
       // Concatenar todos los datos para mandarlos en un solo string al backend (direccion_envio)
       const direccion_envio = `${formData.direccion}, ${formData.ciudad}, ${formData.pais}. Tel: ${formData.telefono}${formData.codigoPostal ? `, CP: ${formData.codigoPostal}` : ''}`;
 
+      // El precio no se envía: el backend lo toma de la base de datos (integridad de precios)
       const detalles = cart.map(item => ({
         id_producto: item.id,
-        cantidad: item.quantity,
-        precio_unitario: item.price
+        cantidad: item.quantity
       }));
 
       const response = await api.post('/pedidos', {

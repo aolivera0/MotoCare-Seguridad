@@ -22,3 +22,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# RNF-01: variables de entorno locales
+.env
+.env.*
+!.env.example

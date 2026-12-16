@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import { auditar } from '../services/auditoria.service';
 import * as pedidosService from '../services/pedidos.service';
 
 // Extender Request para incluir usuario
@@ -23,42 +24,27 @@ export const crearPedido = async (req: AuthRequest, res: Response, next: NextFun
 
     const { direccion_envio, detalles } = req.body;
 
-    // Validar datos básicos
-    if (!direccion_envio || !detalles || !Array.isArray(detalles) || detalles.length === 0) {
-      res.status(400).json({ 
-        message: 'Datos incompletos: se requiere dirección de envío y al menos un producto' 
-      });
-      return;
-    }
-
-    // Validar cada detalle
-    for (const detalle of detalles) {
-      if (!detalle.id_producto || !detalle.cantidad || !detalle.precio_unitario) {
-        res.status(400).json({ 
-          message: 'Cada detalle debe tener id_producto, cantidad y precio_unitario' 
-        });
-        return;
-      }
-      if (detalle.cantidad <= 0) {
-        res.status(400).json({ 
-          message: 'La cantidad debe ser mayor a 0' 
-        });
-        return;
-      }
-    }
+    // RNF-07: el body ya fue validado y normalizado por crearPedidoSchema
+    // (validate.middleware), y precio_unitario se descartó si venía.
 
     // 1. Crear pedido (con transacción y resta de stock)
-    const pedido = await pedidosService.crearPedido({
+    const { pedido, detalles: detallesConPrecio } = await pedidosService.crearPedido({
       id_comprador: userId,
       direccion_envio,
       detalles
+    });
+
+    await auditar(req, {
+      accion: 'PEDIDO_CREADO', resultado: 'EXITO', id_recurso: pedido.id_pedido,
+      // Sin la dirección de envío: es un dato personal.
+      detalle: { total: Number(pedido.total_pago), productos: detallesConPrecio.length },
     });
 
     // 2. Generar preferencia de pago en MercadoPago
     const preference = await pedidosService.generarPreferenciaPago(
       pedido.id_pedido, 
       userId,
-      detalles
+      detallesConPrecio // precios de la BD, no del cliente
     );
 
     // 3. Responder con el link de pago
@@ -116,7 +102,13 @@ export const webhookMercadoPago = async (req: Request, res: Response, next: Next
     const paymentId = Number(req.query["data.id"]);
 
     if (paymentId) {
-      await pedidosService.verificarPago(paymentId);
+      const pago = await pedidosService.verificarPago(paymentId);
+      if (pago.status === 'approved') {
+        await auditar(req, {
+          accion: 'PAGO_CONFIRMADO', resultado: 'EXITO', id_recurso: pago.external_reference ?? null,
+          detalle: { id_pago: paymentId, monto: pago.transaction_amount ?? null },
+        });
+      }
     }
     
     res.sendStatus(200);

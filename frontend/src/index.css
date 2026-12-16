@@ -57,6 +57,19 @@
     0% { transform: scale(0.95); opacity: 0; }
     100% { transform: scale(1); opacity: 1; }
   }
+  /* Monitor de seguridad: resalta los eventos recién llegados y la alerta de integridad. */
+  @keyframes monitorDestello {
+    0% { background-color: #fef9c3; transform: translateX(-8px); opacity: 0.4; }
+    15% { transform: translateX(0); opacity: 1; }
+    100% { background-color: transparent; }
+  }
+  @keyframes monitorAlerta {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.35); }
+    50% { box-shadow: 0 0 0 10px rgba(220, 38, 38, 0); }
+  }
+  .monitor-nuevo { animation: monitorDestello 2.5s ease-out; }
+  .monitor-alerta { animation: monitorAlerta 1.4s ease-in-out infinite; }
+
   @keyframes shimmer {
     0% { transform: translateX(-150%) skewX(-20deg); }
     100% { transform: translateX(250%) skewX(-20deg); }
