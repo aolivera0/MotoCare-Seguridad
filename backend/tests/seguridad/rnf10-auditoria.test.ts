@@ -241,3 +241,45 @@ describe('RNF-10 · Integridad del log (cadena HMAC)', () => {
     expect(await verificar()).toMatchObject({ integra: true });
   });
 });
+
+describe('RNF-10 · Monitor de seguridad del administrador', () => {
+  const eventos = (consulta: string, token = tokenAdmin) =>
+    api().get(`/api/admin/auditoria${consulta}`).set('Authorization', `Bearer ${token}`).set('User-Agent', UA('M'));
+
+  test('M-01 · Devuelve los eventos más recientes, en orden y sin user-agent ni HMAC completo', async () => {
+    await api().post('/api/auth/login').set('User-Agent', UA('M-01'))
+      .send({ correo: CUENTAS.comprador.correo, password: 'ClaveIncorrecta-M01' });
+
+    const res = await eventos('?limite=5');
+
+    esperarEstado(res, 200);
+    const lista = res.body.data as { id: number; accion: string; hmac: string; detalle: unknown }[];
+    expect(lista).toHaveLength(5);
+    expect(lista.map((e) => e.id)).toEqual([...lista.map((e) => e.id)].sort((a, b) => a - b));
+    expect(lista).toContainEqual(expect.objectContaining({ accion: 'LOGIN', resultado: 'FALLO', detalle: { motivo: 'contraseña incorrecta' } }));
+    for (const e of lista) {
+      expect(e).not.toHaveProperty('user_agent');
+      expect(e.hmac).toHaveLength(16);
+    }
+  });
+
+  test('M-02 · Con ?desde=<id> devuelve solo lo ocurrido después', async () => {
+    const antes = (await eventos('?limite=1')).body.data[0].id as number;
+    await api().post('/api/auth/login').set('User-Agent', UA('M-02'))
+      .send({ correo: CUENTAS.comprador.correo, password: 'ClaveIncorrecta-M02' });
+
+    const res = await eventos(`?desde=${antes}`);
+
+    esperarEstado(res, 200);
+    expect(res.body.data.length).toBeGreaterThanOrEqual(1);
+    expect(res.body.data.every((e: { id: number }) => e.id > antes)).toBe(true);
+  });
+
+  test('M-03 · Un comprador no puede leer la auditoría', async () => {
+    esperarEstado(await eventos('', tokenComprador), 403);
+  });
+
+  test.each(['?desde=abc', '?limite=5000', '?otro=1'])('M-04 · Rechaza la consulta %s con 400', async (consulta) => {
+    esperarEstado(await eventos(consulta), 400);
+  });
+});

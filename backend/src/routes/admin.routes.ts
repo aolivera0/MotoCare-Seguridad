@@ -2,7 +2,7 @@ import { Router } from 'express';
 import * as adminController from '../controllers/admin.controller';
 import { verificarToken, verificarRol } from '../middlewares/auth.middleware';
 import { validate } from '../middlewares/validate.middleware';
-import { cambiarEstadoUsuarioSchema } from '../schemas/varios.schema';
+import { cambiarEstadoUsuarioSchema, consultaAuditoriaSchema } from '../schemas/varios.schema';
 import { paramsId } from '../schemas/common.schema';
 
 const router = Router();
@@ -21,7 +21,8 @@ router.patch(
   adminController.cambiarEstadoUsuario
 );
 
-// RNF-10: verificación de integridad del registro de auditoría
+// RNF-10: monitor de seguridad (eventos en vivo) y verificación de integridad del registro
+router.get('/auditoria', validate({ query: consultaAuditoriaSchema }), adminController.listarAuditoria);
 router.get('/auditoria/verificar', adminController.verificarAuditoria);
 
 export default router;

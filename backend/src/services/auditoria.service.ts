@@ -23,6 +23,7 @@ export type AccionAuditoria =
   | 'MFA_DESACTIVADO'
   | 'MFA_CODIGOS_REGENERADOS'
   | 'TOKEN_INVALIDO'
+  | 'LIMITE_EXCEDIDO'
   | 'ACCESO_DENEGADO'
   | 'VALIDACION_FALLIDA'
   | 'CAMBIO_ESTADO_USUARIO'
@@ -159,6 +160,31 @@ export async function auditar(req: Request, evento: Omit<EventoAuditoria, 'ip' |
   } catch (error: any) {
     console.error(`[AUDITORÍA] No se pudo registrar ${evento.accion}: ${error.message}`);
   }
+}
+
+/**
+ * Eventos para el monitor de seguridad del administrador.
+ * Con `desde`, los posteriores a ese id en orden (para consultar solo lo nuevo);
+ * sin él, los `limite` más recientes. No incluye user-agent ni el HMAC completo.
+ */
+export async function listarEventos({ desde, limite }: { desde?: number; limite: number }) {
+  const { rows } = desde === undefined
+    ? await db.query('SELECT * FROM (SELECT * FROM "Auditoria" ORDER BY id DESC LIMIT $1) t ORDER BY id', [limite])
+    : await db.query('SELECT * FROM "Auditoria" WHERE id > $1 ORDER BY id LIMIT $2', [desde, limite]);
+
+  return (rows as FilaAuditoria[]).map((f) => ({
+    id: f.id,
+    fecha: f.fecha,
+    accion: f.accion,
+    resultado: f.resultado,
+    id_usuario: f.id_usuario,
+    correo: f.correo,
+    recurso: f.recurso,
+    id_recurso: f.id_recurso,
+    ip: f.ip,
+    detalle: f.detalle ? JSON.parse(f.detalle) : null,
+    hmac: f.hmac.slice(0, 16), // un fragmento basta para mostrar el encadenamiento
+  }));
 }
 
 /**

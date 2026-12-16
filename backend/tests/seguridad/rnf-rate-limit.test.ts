@@ -7,7 +7,9 @@ process.env.RATE_LIMIT_AUTH_MAX = '5';
 process.env.RATE_LIMIT_GLOBAL_MAX = '20';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { api, unico, esperarEstado, cerrarConexiones } = require('../helpers') as typeof import('../helpers');
+const { api, bd, CUENTAS, unico, esperarEstado, cerrarConexiones } = require('../helpers') as typeof import('../helpers');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { AuthService } = require('../../src/services/auth.service') as typeof import('../../src/services/auth.service');
 
 afterAll(cerrarConexiones);
 
@@ -36,6 +38,14 @@ describe('Rate limiting', () => {
     expect(estados).toEqual([429, 429, 429, 429, 429, 429]);
   });
 
+  test('L-04 · Superar el límite queda en la auditoría una sola vez por ventana, no una por rechazo', async () => {
+    // L-01 y L-03 ya recibieron 7 respuestas 429 del limitador de autenticación.
+    const r = await bd.query(
+      `SELECT count(*)::int AS n FROM "Auditoria" WHERE accion = 'LIMITE_EXCEDIDO' AND detalle LIKE '%"autenticacion"%'`,
+    );
+    expect(r.rows[0].n).toBe(1);
+  });
+
   test('L-02 · El límite global corta el resto de la API al superar 20 peticiones', async () => {
     const estados: number[] = [];
     for (let i = 0; i < 21; i++) estados.push((await api().get('/api/health')).status);
@@ -43,5 +53,19 @@ describe('Rate limiting', () => {
     // Las 6 peticiones de L-01 también cuentan: la ventana es la misma para toda la API.
     expect(estados.filter((e) => e === 429).length).toBeGreaterThan(0);
     expect(estados.at(-1)).toBe(429);
+  });
+
+  test('L-05 · El monitor de seguridad del administrador no se corta con el límite global', async () => {
+    // El token se emite directamente: un login más agotaría el límite de autenticación de esta IP.
+    const admin = (await bd.query('SELECT id_usuario, rol, token_version FROM "Usuario" WHERE correo = $1', [CUENTAS.admin.correo])).rows[0];
+    const token = AuthService.emitirSesion(admin);
+
+    const estados: number[] = [];
+    for (let i = 0; i < 30; i++) {
+      estados.push((await api().get('/api/admin/auditoria?limite=1').set('Authorization', `Bearer ${token}`)).status);
+    }
+    expect(new Set(estados)).toEqual(new Set([200]));
+    // El resto de la API sigue limitada (L-02 ya agotó el límite global).
+    esperarEstado(await api().get('/api/health'), 429);
   });
 });

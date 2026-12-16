@@ -11,7 +11,7 @@ import { MantenimientoWorker } from './services/worker.service';
 import pedidosRoutes from './routes/pedidos.routes';
 import adminRoutes from './routes/admin.routes';
 import resenasRoutes from './routes/resenas.routes';
-import { authLimiter, globalLimiter } from './middlewares/rateLimit.middleware';
+import { authLimiter, globalLimiter, monitorLimiter } from './middlewares/rateLimit.middleware';
 import { HttpError } from './utils/http-error';
 
 const app: Application = express();
@@ -78,6 +78,7 @@ app.set('trust proxy', config.TRUST_PROXY);
 // Rate limiting: montar ANTES de las rutas.
 // Limitador global laxo para toda la API.
 app.use('/api', globalLimiter);
+app.use('/api/admin/auditoria', monitorLimiter);
 // Limitador estricto sobre los endpoints sensibles de autenticación.
 app.use('/api/auth/login', authLimiter);
 app.use('/api/auth/register', authLimiter);

@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
-import { auditar, verificarCadena } from '../services/auditoria.service';
+import { auditar, verificarCadena, listarEventos } from '../services/auditoria.service';
+import { consultaAuditoriaSchema } from '../schemas/varios.schema';
 import { AdminService } from '../services/admin.service';
 
 export const obtenerDashboardData = async (req: Request, res: Response, next: NextFunction) => {
@@ -57,6 +58,18 @@ export const verificarAuditoria = async (req: Request, res: Response, next: Next
   try {
     const resultado = await verificarCadena();
     res.status(200).json({ status: 'success', data: resultado });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** Monitor de seguridad: últimos eventos de la auditoría o los posteriores a `desde`. */
+export const listarAuditoria = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    // validate() ya rechazó una consulta inválida; aquí se obtienen los valores convertidos.
+    const { desde, limite } = consultaAuditoriaSchema.parse(req.query);
+    const eventos = await listarEventos({ desde, limite });
+    res.status(200).json({ status: 'success', data: eventos });
   } catch (error) {
     next(error);
   }

@@ -25,3 +25,9 @@ export const agregarMotoSchema = z.strictObject({
 export const cambiarEstadoUsuarioSchema = z.strictObject({
   estado: z.enum(['Activo', 'Pendiente', 'Suspendido'], { message: 'Estado inválido' }),
 });
+
+/** Monitor de seguridad (RNF-10): `?desde=<id>&limite=<1..200>`. */
+export const consultaAuditoriaSchema = z.strictObject({
+  desde: z.coerce.number().int().min(0).optional(),
+  limite: z.coerce.number().int().min(1).max(200).default(50),
+});
