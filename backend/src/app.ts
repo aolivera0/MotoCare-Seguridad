@@ -19,8 +19,11 @@ app.use(cors({ origin: config.FRONTEND_URL }));
 app.disable('x-powered-by');
 app.use(express.json({ limit: '10kb' })); // Parseo de JSON en body (con límite de tamaño)
 
-// Iniciar el Worker en Segundo Plano (Mantenimiento PRO)
-MantenimientoWorker.iniciarWorker();
+// Iniciar el Worker en Segundo Plano (Mantenimiento PRO).
+// En las pruebas no se arranca: su tarea de cron mantendría vivo el proceso de Jest.
+if (process.env.NODE_ENV !== 'test') {
+  MantenimientoWorker.iniciarWorker();
+}
 
 // Rutas
 app.use('/api', healthRoutes);

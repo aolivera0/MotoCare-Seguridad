@@ -80,6 +80,8 @@ const esquemaEntorno = z
     JWT_MFA_SECRET: secreto256('JWT_MFA_SECRET'),
     /** Clave maestra AES-256-GCM para cifrar los secretos TOTP en la base de datos (RNF-14). */
     DATA_ENCRYPTION_KEY: secreto256('DATA_ENCRYPTION_KEY'),
+    /** Clave HMAC-SHA256 que encadena el registro de auditoría (RNF-10). */
+    AUDIT_HMAC_KEY: secreto256('AUDIT_HMAC_KEY'),
 
     // --- Parámetros de seguridad (no secretos) ------------------------------
     /** URL pública del frontend: se usa para construir el enlace de recuperación. */
@@ -104,12 +106,12 @@ const esquemaEntorno = z
   // Si se reutilizara JWT_SECRET como JWT_MFA_SECRET, el token temporal de 2FA
   // sería aceptado como token de sesión y el segundo factor quedaría anulado.
   .superRefine((env, ctx) => {
-    const usados = [env.JWT_SECRET, env.JWT_MFA_SECRET, env.DATA_ENCRYPTION_KEY];
+    const usados = [env.JWT_SECRET, env.JWT_MFA_SECRET, env.DATA_ENCRYPTION_KEY, env.AUDIT_HMAC_KEY];
     if (new Set(usados.map((s) => s?.toLowerCase())).size !== usados.length) {
       ctx.addIssue({
         code: 'custom',
         path: ['JWT_SECRET'],
-        message: 'JWT_SECRET, JWT_MFA_SECRET y DATA_ENCRYPTION_KEY deben ser distintos entre sí',
+        message: 'JWT_SECRET, JWT_MFA_SECRET, DATA_ENCRYPTION_KEY y AUDIT_HMAC_KEY deben ser distintos entre sí',
       });
     }
   });
@@ -138,6 +140,8 @@ export const config = Object.freeze({
   mfaRequiredRoles: env.MFA_REQUIRED_ROLES.split(',').map((r) => r.trim()).filter(Boolean),
   /** Clave de cifrado como Buffer de 32 bytes, lista para crypto.createCipheriv. */
   dataEncryptionKey: Buffer.from(env.DATA_ENCRYPTION_KEY, 'hex'),
+  /** Clave HMAC del registro de auditoría como Buffer de 32 bytes (RNF-10). */
+  auditHmacKey: Buffer.from(env.AUDIT_HMAC_KEY, 'hex'),
 });
 
 export type AppConfig = typeof config;

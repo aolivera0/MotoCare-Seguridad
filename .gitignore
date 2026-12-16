@@ -18,3 +18,5 @@ credenciales.txt
 *.key
 # Bandeja de correo simulada en desarrollo (contiene enlaces de recuperación)
 backend/.mail-outbox/
+# Sesiones de sqlmap: contienen rutas locales absolutas
+evidencias/**/sesiones/

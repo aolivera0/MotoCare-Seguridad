@@ -81,7 +81,7 @@ const rutaBackend = path.join(BACKEND_DIR, '.env');
 let back = leerEnv(rutaBackend);
 if (back.length === 0) back = leerEnv(path.join(BACKEND_DIR, '.env.example'));
 const cambiosBack: string[] = [];
-for (const clave of ['JWT_SECRET', 'JWT_MFA_SECRET', 'DATA_ENCRYPTION_KEY']) {
+for (const clave of ['JWT_SECRET', 'JWT_MFA_SECRET', 'DATA_ENCRYPTION_KEY', 'AUDIT_HMAC_KEY']) {
   if (asignar(back, clave, hex256)) cambiosBack.push(clave);
 }
 // La URL de la BD se regenera si la contraseña de Docker cambió.

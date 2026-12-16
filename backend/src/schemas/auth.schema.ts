@@ -1,26 +1,36 @@
 import { z } from 'zod';
+import { correo, nombrePersona, cabeEnBcrypt, MENSAJE_BCRYPT } from './common.schema';
 
-export const registerSchema = z.object({
-  nombres: z.string().min(2, 'Los nombres deben tener al menos 2 caracteres'),
-  apellidos: z.string().min(2, 'Los apellidos deben tener al menos 2 caracteres'),
-  correo: z.string().email('Debe ser un correo electrónico válido'),
-  password: z.string().min(6, 'La contraseña debe tener al menos 6 caracteres'),
+/** Contraseña nueva (registro y restablecimiento). */
+const passwordNueva = z
+  .string({ message: 'La contraseña es requerida' })
+  .min(6, 'La contraseña debe tener al menos 6 caracteres')
+  .refine(cabeEnBcrypt, MENSAJE_BCRYPT);
+
+// RNF-07: objetos estrictos (un campo desconocido se rechaza) y datos normalizados.
+export const registerSchema = z.strictObject({
+  nombres: nombrePersona,
+  apellidos: nombrePersona,
+  correo,
+  password: passwordNueva,
   // Permitimos que el frontend elija Comprador o Vendedor. No Admin.
   rol: z.enum(['Comprador', 'Vendedor'], {
     message: 'El rol debe ser Comprador o Vendedor'
   })
 });
 
-export const loginSchema = z.object({
-  correo: z.string().email('Debe ser un correo electrónico válido'),
-  password: z.string().min(1, 'La contraseña es requerida')
+export const loginSchema = z.strictObject({
+  correo,
+  password: z.string({ message: 'La contraseña es requerida' })
+    .min(1, 'La contraseña es requerida')
+    .refine(cabeEnBcrypt, MENSAJE_BCRYPT)
 });
 
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 
 export const forgotPasswordSchema = z.strictObject({
-  correo: z.string().email("Debe ser un correo válido"),
+  correo,
 });
 
 /**
@@ -30,7 +40,7 @@ export const forgotPasswordSchema = z.strictObject({
  */
 export const resetPasswordSchema = z.strictObject({
   token: z.string().regex(/^[A-Za-z0-9_-]{43}$/, "El enlace de recuperación no es válido"),
-  password: z.string().min(6, "La contraseña debe tener al menos 6 caracteres").max(72, "Máximo 72 caracteres"),
+  password: passwordNueva,
 });
 
 // ---------------------------------------------------------------------------
@@ -53,7 +63,7 @@ export const activarMfaSchema = z.strictObject({ codigo: codigoTotp });
 
 export const desactivarMfaSchema = z
   .strictObject({
-    password: z.string().min(1, 'La contraseña es requerida'),
+    password: z.string().min(1, 'La contraseña es requerida').refine(cabeEnBcrypt, MENSAJE_BCRYPT),
     codigo: codigoTotp.optional(),
     codigo_respaldo: codigoRespaldo.optional(),
   })

@@ -1,0 +1,41 @@
+
+> backend@1.0.0 test:seguridad
+> jest --runInBand --verbose --silent tests/seguridad/rnf07
+
+PASS tests/seguridad/rnf07-regresion.test.ts
+  RNF-07 · Regresión de flujos legítimos
+    ✓ R-01 · Registro con tildes, ñ y apóstrofo, y login con ese correo (123 ms)
+    ✓ R-02 · Un vendedor crea un producto con imagen y motos compatibles (FormData) (23 ms)
+    ✓ R-03 · Un comprador agrega una moto a su garaje y la elimina (14 ms)
+    ✓ R-04 · Un comprador reseña un producto que compró, con comentario (18 ms)
+    ✓ R-05 · Un administrador activa la cuenta de un vendedor (65 ms)
+    ✓ R-06 · Una compra como la del carrito original (con precio_unitario) sigue funcionando y descuenta el stock (10 ms)
+
+PASS tests/seguridad/rnf07-sanitizacion.test.ts
+  RNF-07 · Integridad de precios
+    ✓ V-01 · Un precio_unitario manipulado se ignora: se cobra el precio de la BD (10 ms)
+    ✓ V-02 · Un pedido sin precio se cobra con el precio guardado en la BD (6 ms)
+    ✓ V-03 · No se puede comprar un producto que no ha sido aprobado (11 ms)
+  RNF-07 · Validación de tipos y formatos
+    ✓ V-04 · Cantidad no entera (texto) se rechaza con 400 (3 ms)
+    ✓ V-04 · Cantidad no entera (decimal) se rechaza con 400 (2 ms)
+    ✓ V-05 · Identificador no numérico en GET /api/pedidos/abc se rechaza con 400 (3 ms)
+    ✓ V-05 · Identificador no numérico en DELETE /api/motos/abc se rechaza con 400 (3 ms)
+    ✓ V-05 · Identificador no numérico en PATCH /api/admin/usuarios/abc/estado se rechaza con 400 (2 ms)
+    ✓ V-06 · Una reseña con calificación decimal se rechaza con 400 (3 ms)
+    ✓ V-07 · El correo se normaliza: Maria@motocare.com no crea una cuenta duplicada (3 ms)
+    ✓ V-08 · Un nombre con 10.000 caracteres se rechaza con 400 (2 ms)
+    ✓ V-08 · Un nombre con etiquetas HTML se rechaza con 400 (2 ms)
+  RNF-07 · Codificación de salida
+    ✓ V-09 · El nombre del usuario se escapa en el HTML del correo de recuperación (8 ms)
+  RNF-07 · Archivos subidos
+    ✓ V-10 · Un archivo HTML que dice ser image/png se rechaza con 400 (4 ms)
+    ✓ V-10 (control) · Una imagen PNG real se sigue aceptando (7 ms)
+  RNF-07 · Límite de 72 bytes de bcrypt
+    ✓ V-11 · El registro rechaza contraseñas de más de 72 bytes (1 ms)
+    ✓ V-11 (b) · Una contraseña distinta después del byte 72 no permite entrar (5 ms)
+
+Test Suites: 2 passed, 2 total
+Tests:       23 passed, 23 total
+Snapshots:   0 total
+Time:        1.187 s, estimated 2 s

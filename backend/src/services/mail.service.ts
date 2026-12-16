@@ -2,15 +2,12 @@ import sgMail from '@sendgrid/mail';
 import fs from 'fs';
 import path from 'path';
 import { config } from '../config/env'; // RNF-01: configuración centralizada
+import { escapeHtml } from '../utils/html';
 
 // Configurar API Key de SendGrid
 if (config.SENDGRID_API_KEY) {
     sgMail.setApiKey(config.SENDGRID_API_KEY);
 }
-
-/** Escapa caracteres HTML para que un nombre como <script> no se interprete en el correo. */
-const escaparHtml = (texto: string) =>
-    texto.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
 /**
  * Carpeta de "bandeja simulada" para desarrollo (backend/.mail-outbox, ignorada por git).
@@ -32,7 +29,7 @@ export class MailService {
         enlace: string,
         minutosVigencia: number
     ): Promise<void> {
-        const nombreSeguro = escaparHtml(nombre);
+        const nombreSeguro = escapeHtml(nombre); // RNF-07: el mismo escape (utils/html) en todas las plantillas
         const asunto = 'Recuperación de contraseña - MotoCare';
         const text = `Hola ${nombre},\n\nHaz clic en el siguiente enlace para restablecer tu contraseña:\n${enlace}\n\nEl enlace sirve una sola vez y vence en ${minutosVigencia} minutos.\nSi no solicitaste este cambio, ignora este correo: tu contraseña no cambiará.`;
         const html = `
@@ -40,7 +37,7 @@ export class MailService {
                     <h2 style="color: #0066B1;">MotoCare</h2>
                     <p>Hola <strong>${nombreSeguro}</strong>,</p>
                     <p>Haz clic en el botón de abajo para restablecer tu contraseña:</p>
-                    <a href="${enlace}" style="display: inline-block; padding: 10px 20px; background-color: #0066B1; color: white; text-decoration: none; border-radius: 5px;">Restablecer Contraseña</a>
+                    <a href="${escapeHtml(enlace)}" style="display: inline-block; padding: 10px 20px; background-color: #0066B1; color: white; text-decoration: none; border-radius: 5px;">Restablecer Contraseña</a>
                     <p style="margin-top: 20px; font-size: 12px; color: #777;">El enlace sirve una sola vez y vence en ${minutosVigencia} minutos. Si no solicitaste este cambio, ignora este correo: tu contraseña no cambiará.</p>
                 </div>
             `;
@@ -53,7 +50,7 @@ export class MailService {
             // Desarrollo: bandeja simulada en disco (permisos 0600, fuera de git).
             fs.mkdirSync(OUTBOX_DIR, { recursive: true, mode: 0o700 });
             const archivo = path.join(OUTBOX_DIR, `${Date.now()}-recuperacion.html`);
-            fs.writeFileSync(archivo, `<!-- Para: ${escaparHtml(correo)} | ${asunto} -->\n${html}`, { mode: 0o600 });
+            fs.writeFileSync(archivo, `<!-- Para: ${escapeHtml(correo)} | ${asunto} -->\n${html}`, { mode: 0o600 });
             console.warn(`[MAIL] SendGrid no configurado. Correo de recuperación guardado en backend/.mail-outbox/ (${path.basename(archivo)})`);
             return;
         }
@@ -93,10 +90,10 @@ export class MailService {
             html: `
                 <div style="font-family: Arial, sans-serif; padding: 20px; color: #333;">
                     <h2 style="color: #0066B1;">MotoCare - Mantenimiento PRO</h2>
-                    <p>Hola <strong>${nombre}</strong>,</p>
+                    <p>Hola <strong>${escapeHtml(nombre)}</strong>,</p>
                     <p>Tenemos un aviso importante sobre tu motocicleta:</p>
                     <div style="padding: 15px; border-left: 4px solid #0066B1; background-color: #f9f9f9;">
-                        ${descripcion}
+                        ${escapeHtml(descripcion)}
                     </div>
                     <p style="margin-top: 20px; font-size: 12px; color: #777;">Ingresa a tu garaje en MotoCare para más detalles.</p>
                 </div>

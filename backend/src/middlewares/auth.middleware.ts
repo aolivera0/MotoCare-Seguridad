@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { db } from '../utils/db'; // Añadido para verificar estado en DB
 import { config } from '../config/env'; // RNF-01: secretos validados, sin 'fallback_secret'
+import { auditar } from '../services/auditoria.service';
 
 /**
  * Tipos de token que emite el backend:
@@ -76,6 +77,8 @@ export const autenticar = (tipos: TipoToken[]) =>
     const decoded = decodificar(token, tipos);
     if (!decoded) {
       // RNF-03: no se escribe el token en los logs (antes se imprimía completo).
+      // RNF-10: se registra el intento, nunca el token.
+      await auditar(req, { accion: 'TOKEN_INVALIDO', resultado: 'DENEGADO', detalle: { motivo: 'firma inválida, vencido o de otro tipo' } });
       return res.status(401).json({ status: 'error', message: 'Token inválido o expirado' });
     }
 
@@ -87,16 +90,20 @@ export const autenticar = (tipos: TipoToken[]) =>
       );
 
       if (result.rows.length === 0) {
+        // RNF-10: token bien firmado de un usuario que ya no existe
+        await auditar(req, { accion: 'TOKEN_INVALIDO', resultado: 'DENEGADO', id_usuario: decoded.id_usuario, detalle: { motivo: 'usuario inexistente' } });
         return res.status(401).json({ status: 'error', message: 'Usuario no existe' });
       }
 
       const usuario = result.rows[0];
       if (usuario.estado === 'Suspendido') {
+        await auditar(req, { accion: 'ACCESO_DENEGADO', resultado: 'DENEGADO', id_usuario: decoded.id_usuario, detalle: { motivo: 'cuenta suspendida' } });
         return res.status(403).json({ status: 'error', message: 'Tu cuenta ha sido suspendida. Contacta a soporte.' });
       }
 
       // RNF-08: revocación de sesiones tras restablecer la contraseña.
       if (usuario.token_version !== decoded.tv) {
+        await auditar(req, { accion: 'TOKEN_INVALIDO', resultado: 'DENEGADO', id_usuario: decoded.id_usuario, detalle: { motivo: 'sesión revocada' } });
         return res.status(401).json({ status: 'error', message: 'La sesión ya no es válida. Inicia sesión de nuevo.' });
       }
 
@@ -114,12 +121,17 @@ export const verificarToken = autenticar(['sesion']);
 
 // Factory function para verificar roles específicos
 export const verificarRol = (rolesPermitidos: string[]) => {
-  return (req: Request, res: Response, next: NextFunction) => {
+  return async (req: Request, res: Response, next: NextFunction) => {
     if (!req.user) {
       return res.status(401).json({ status: 'error', message: 'No autenticado' });
     }
 
     if (!rolesPermitidos.includes(req.user.rol)) {
+      await auditar(req, {
+        accion: 'ACCESO_DENEGADO',
+        resultado: 'DENEGADO',
+        detalle: { rol: req.user.rol, rolesPermitidos },
+      });
       return res.status(403).json({ 
         status: 'error', 
         message: 'No tienes los permisos necesarios para realizar esta acción' 

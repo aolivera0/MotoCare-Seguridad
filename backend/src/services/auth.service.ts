@@ -66,7 +66,7 @@ export class AuthService {
   // -------------------------------------------------------------------------
   static async register(data: RegisterInput) {
     const usuarioExistente = await db.query(
-      'SELECT id_usuario FROM "Usuario" WHERE correo = $1',
+      'SELECT id_usuario FROM "Usuario" WHERE lower(correo) = $1',
       [data.correo]
     );
 
@@ -103,7 +103,7 @@ export class AuthService {
     const result = await db.query(
       `SELECT id_usuario, nombres, apellidos, correo, password_hash, rol, estado, created_at,
               token_version, totp_habilitado
-         FROM "Usuario" WHERE correo = $1`,
+         FROM "Usuario" WHERE lower(correo) = $1`,
       [data.correo]
     );
 
@@ -147,7 +147,7 @@ export class AuthService {
    */
   static async forgotPassword(correo: string): Promise<void> {
     const result = await db.query(
-      `SELECT id_usuario, nombres, correo FROM "Usuario" WHERE correo = $1`,
+      `SELECT id_usuario, nombres, correo FROM "Usuario" WHERE lower(correo) = $1`,
       [correo]
     );
 
@@ -201,7 +201,7 @@ export class AuthService {
    *    JWT emitidos antes) y se anulan los demás tokens pendientes del usuario.
    * Todo dentro de una transacción: o se aplica completo o nada.
    */
-  static async resetPassword(token: string, password: string): Promise<void> {
+  static async resetPassword(token: string, password: string): Promise<{ id_usuario: number; correo: string }> {
     const tokenHash = sha256Hex(token);
     // bcrypt se calcula ANTES de abrir la transacción para no retener bloqueos.
     const hash = await bcrypt.hash(password, await bcrypt.genSalt(BCRYPT_COST));
@@ -228,11 +228,12 @@ export class AuthService {
 
       const idUsuario = consumido.rows[0].id_usuario;
 
-      await client.query(
+      const actualizado = await client.query(
         `UPDATE "Usuario"
             SET password_hash = $1,
                 token_version = token_version + 1
-          WHERE id_usuario = $2`,
+          WHERE id_usuario = $2
+        RETURNING id_usuario, correo`,
         [hash, idUsuario]
       );
 
@@ -243,6 +244,8 @@ export class AuthService {
       );
 
       await client.query('COMMIT');
+      // RNF-10: el controlador registra el cambio de contraseña con este usuario.
+      return actualizado.rows[0] as { id_usuario: number; correo: string };
     } catch (error) {
       if (!(error instanceof HttpError)) await client.query('ROLLBACK').catch(() => undefined);
       throw error;

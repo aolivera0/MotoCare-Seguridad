@@ -65,7 +65,7 @@ async function main() {
   // ==========================================================================
   console.log('\n── RNF-01 · Gestión segura de secretos ──────────────────────────');
   const hex = () => crypto.randomBytes(32).toString('hex');
-  const base = { DATABASE_URL: 'postgresql://u:clave_fuerte@127.0.0.1:5432/x', JWT_MFA_SECRET: hex(), DATA_ENCRYPTION_KEY: hex() };
+  const base = { DATABASE_URL: 'postgresql://u:clave_fuerte@127.0.0.1:5432/x', JWT_MFA_SECRET: hex(), DATA_ENCRYPTION_KEY: hex(), AUDIT_HMAC_KEY: hex() };
 
   let r = await arrancarAislado(base);
   check('CP-01', 'Sin JWT_SECRET el proceso termina con error explícito', r.code === 1 && /JWT_SECRET/.test(r.salida));
