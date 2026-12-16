@@ -64,6 +64,15 @@ describe('Política de contraseñas', () => {
     esperarEstado(await registrar('Moto$Segura2026'), 201);
   });
 
+  test.each(['Password123!', 'P@ssw0rd2024!', 'Contraseña123*', 'Motocare2026!', 'Admin#2026'])(
+    'P-05 · Rechaza una contraseña común con adornos: %s', async (password) => {
+      const res = await registrar(password);
+
+      esperarEstado(res, 400);
+      expect(res.body.errors[0].mensaje).toContain('muy común');
+    },
+  );
+
   test('P-03 · 72 caracteres con ñ (más de 72 bytes) se rechazan: bcrypt ignoraría el resto', async () => {
     const password = `Aa1!${'ñ'.repeat(68)}`;
     expect(password).toHaveLength(72);

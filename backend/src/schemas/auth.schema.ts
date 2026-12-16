@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { correo, nombrePersona, cabeEnBcrypt, MENSAJE_BCRYPT } from './common.schema';
+import { esPasswordComun, MENSAJE_PASSWORD_COMUN } from '../utils/passwords-comunes';
 
 /**
  * RNF-01 · Token de Cloudflare Turnstile. Opcional en el esquema: sin TURNSTILE_SECRET
@@ -11,7 +12,8 @@ const turnstileToken = z.string().max(2048, 'Token anti-bot inválido').optional
  * RNF-02 · Política de contraseñas para toda contraseña NUEVA (registro y restablecimiento):
  * mínimo 10 caracteres, con mayúscula, minúscula, número y carácter especial.
  * El máximo se mide en bytes y no en caracteres: bcrypt solo usa los primeros 72 bytes,
- * y una ñ o una tilde ocupan dos (ver cabeEnBcrypt).
+ * y una ñ o una tilde ocupan dos (ver cabeEnBcrypt). Tampoco se aceptan contraseñas comunes
+ * con adornos, como Password123! (ver utils/passwords-comunes).
  */
 export const passwordPolicy = z
   .string({ message: 'La contraseña es requerida' })
@@ -20,7 +22,8 @@ export const passwordPolicy = z
   .regex(/[a-z]/, 'Debe incluir al menos una letra minúscula.')
   .regex(/[0-9]/, 'Debe incluir al menos un número.')
   .regex(/[^A-Za-z0-9]/, 'Debe incluir al menos un carácter especial (!@#$%^&*).')
-  .refine(cabeEnBcrypt, MENSAJE_BCRYPT);
+  .refine(cabeEnBcrypt, MENSAJE_BCRYPT)
+  .refine((p) => !esPasswordComun(p), MENSAJE_PASSWORD_COMUN);
 
 // RNF-07: objetos estrictos (un campo desconocido se rechaza) y datos normalizados.
 export const registerSchema = z.strictObject({
