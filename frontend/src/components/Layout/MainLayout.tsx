@@ -79,6 +79,8 @@ export default function MainLayout() {
     },
 
     { to: "/admin/dashboard", label: "Panel Admin", roles: ["Admin"] },
+    // RNF-10: eventos de la auditoría en tiempo real
+    { to: "/admin/seguridad", label: "Monitor", roles: ["Admin"] },
 
     // RNF-14: configuración de la verificación en dos pasos
     { to: "/cuenta/seguridad", label: "Seguridad", roles: ["Comprador", "Vendedor", "Admin"] },
