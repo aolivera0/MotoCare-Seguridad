@@ -1,8 +1,9 @@
 /**
  * Demostración en vivo de los controles de seguridad de MotoCare.
  *
- *   npm run demo:ataques              → avanza paso a paso con Enter
- *   npm run demo:ataques -- --auto    → sin pausas manuales (5 s entre pasos)
+ *   npm run demo:ataques               → versión corta (5 pasos), avanza con Enter
+ *   npm run demo:ataques -- --completo → agrega enumeración, X-Forwarded-For, CORS y variantes
+ *   npm run demo:ataques -- --auto     → sin pausas manuales (3 s entre pasos)
  *   npm run demo:ataques -- --restaurar → deshace la alteración del log si la demo se cortó
  *
  * Ejecuta ataques reales contra TU backend local y muestra la respuesta de cada uno.
@@ -30,7 +31,11 @@ dotenv.config({ path: path.join(__dirname, '..', '.env'), quiet: true });
 
 const API = new URL(process.env.DEMO_API ?? `http://localhost:${process.env.PORT ?? 4000}/api`);
 const AUTO = process.argv.includes('--auto');
+/** Agrega enumeración de usuarios, X-Forwarded-For, CORS y más variantes de cada ataque. */
+const COMPLETO = process.argv.includes('--completo');
 const CAPTCHA_ACTIVO = Boolean(process.env.TURNSTILE_SECRET);
+/** Las llaves de prueba de Cloudflare (1x…, 2x…, 3x…) aceptan cualquier token; las reales no. */
+const CAPTCHA_REAL = CAPTCHA_ACTIVO && !/^[123]x0{20,}/.test(process.env.TURNSTILE_SECRET ?? '');
 /** Con las llaves de PRUEBA de Cloudflare cualquier token pasa la verificación. */
 const TOKEN_CAPTCHA = 'XXXX.DUMMY.TOKEN.XXXX';
 const RESPALDO = path.join(os.tmpdir(), 'motocare-demo-respaldo.json');
@@ -55,7 +60,7 @@ const c = {
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
 const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function pausa(texto = 'Enter para continuar') {
-  if (AUTO) return esperar(5000);
+  if (AUTO) return esperar(3000);
   await new Promise<void>((r) => rl.question(c.tenue(`\n   ⏎  ${texto}… `), () => r()));
 }
 
@@ -209,87 +214,92 @@ async function main() {
   console.log(c.tenue('Abre el Monitor de seguridad (/admin/seguridad) como administrador y pulsa "Reiniciar contadores".'));
   await pausa('Enter para empezar');
 
-  // 1 · CAPTCHA
-  titulo('1', 'Bot sin CAPTCHA', 'Un script automatizado intenta iniciar sesión sin resolver el desafío de Cloudflare Turnstile.');
+  let paso = 0;
+  const siguiente = (nombre: string, explicacion: string) => titulo(String(++paso), nombre, explicacion);
+
+  // CAPTCHA
+  siguiente('Bot contra el CAPTCHA', 'Un script automatizado intenta iniciar sesión sin resolver el desafío de Cloudflare Turnstile.');
   if (CAPTCHA_ACTIVO) {
-    await atacar('Login automatizado sin token anti-bot', 'POST', '/auth/login', login(CUENTAS.victima.correo, '123456', IP(10), false));
-    defensa('Rechazado antes de tocar la base de datos: el servidor exige un token válido de Cloudflare.');
-    nota('Con las llaves de PRUEBA cualquier token pasa: desde aquí el atacante "resuelve" el CAPTCHA para mostrar las demás defensas.');
+    await atacar('Sin token', 'POST', '/auth/login', login(CUENTAS.victima.correo, '123456', IP(10), false));
+    if (CAPTCHA_REAL) {
+      await atacar('Con un token inventado', 'POST', '/auth/login', { desde: IP(10), cuerpo: { correo: CUENTAS.victima.correo, password: '123456', turnstileToken: 'token-falsificado-por-el-bot' } });
+    }
+    defensa('El servidor consulta a Cloudflare cada token: sin uno válido no se llega ni a revisar la contraseña.');
+    if (CAPTCHA_REAL) {
+      nota('Con llaves reales un script no puede conseguir tokens válidos, así que el resto del guion no pasaría del CAPTCHA.');
+      nota('Para las demás defensas, usa las llaves de prueba (docs/DEMO.md).');
+      return;
+    }
+    nota('Con las llaves de prueba, desde aquí el atacante usa un token aceptado (como si resolviera el CAPTCHA).');
   } else {
     nota('CAPTCHA desactivado: define TURNSTILE_SECRET en backend/.env para incluir este paso.');
   }
   await pausa();
 
-  // 2 · Fuerza bruta
-  titulo('2', 'Fuerza bruta contra una cuenta', `Diccionario de contraseñas contra ${CUENTAS.victima.correo}.`);
+  // Fuerza bruta, bloqueo y rate limiting
+  siguiente('Fuerza bruta contra una cuenta', `Diccionario de contraseñas contra ${CUENTAS.victima.correo}.`);
   for (const intento of ['123456', 'password', 'motocare', 'Laura2026', 'Moto#2026']) {
     await atacar(`Probar "${intento}"`, 'POST', '/auth/login', login(CUENTAS.victima.correo, intento, IP(11)));
   }
-  defensa('Al quinto fallo la cuenta queda bloqueada 15 minutos (evento "Cuenta bloqueada" en el monitor).');
-  await pausa();
+  defensa('Al quinto fallo la cuenta queda bloqueada 15 minutos.');
   await atacar('Sexto intento desde la misma IP', 'POST', '/auth/login', login(CUENTAS.victima.correo, 'Moto2026!', IP(11)));
-  defensa('Rate limiting: más de 5 intentos por IP en 15 minutos reciben 429 sin llegar al login.');
-  await pausa();
-  await atacar('El atacante cambia de IP y prueba la contraseña CORRECTA', 'POST', '/auth/login', login(CUENTAS.victima.correo, CUENTAS.victima.password, IP(12)));
-  defensa('Rechazada: el bloqueo es por cuenta, no por IP. Cambiar de IP (una botnet) no sirve.');
-  await pausa();
-
-  // 3 · X-Forwarded-For
-  titulo('3', 'Falsificar la IP de origen', 'El atacante limitado envía la cabecera X-Forwarded-For con otra IP para parecer un cliente nuevo.');
-  for (const falsa of ['203.0.113.7', '198.51.100.23']) {
-    await atacar(`X-Forwarded-For: ${falsa}`, 'POST', '/auth/login', { ...login(CUENTAS.victima.correo, 'qwerty', IP(11)), cabeceras: { 'X-Forwarded-For': falsa } });
+  defensa('Rate limiting: más de 5 intentos por IP en 15 minutos reciben 429.');
+  if (COMPLETO) {
+    await atacar('Falsificar la IP con X-Forwarded-For: 203.0.113.7', 'POST', '/auth/login', { ...login(CUENTAS.victima.correo, 'qwerty', IP(11)), cabeceras: { 'X-Forwarded-For': '203.0.113.7' } });
+    defensa('Sigue en 429: sin un proxy propio configurado esa cabecera se ignora.');
   }
-  defensa('Sigue en 429: sin un proxy propio configurado (TRUST_PROXY=0) esa cabecera se ignora.');
+  await atacar('Desde otra IP, con la contraseña CORRECTA', 'POST', '/auth/login', login(CUENTAS.victima.correo, CUENTAS.victima.password, IP(12)));
+  defensa('Rechazada: el bloqueo es por cuenta. Cambiar de IP no sirve.');
   await pausa();
 
-  // 4 · Enumeración
-  titulo('4', 'Enumeración de usuarios', '¿Se puede saber si un correo está registrado comparando las respuestas o su tiempo?');
-  const a = await atacar('Correo que NO existe', 'POST', '/auth/login', login('nadie.registrado@motocare.com', 'Moto#2026x', IP(13)));
-  const b = await atacar('Correo que existe, contraseña errónea', 'POST', '/auth/login', login(CUENTAS.tiendaA.correo, 'Moto#2026x', IP(13)));
-  const d = await atacar('Cuenta bloqueada, contraseña correcta', 'POST', '/auth/login', login(CUENTAS.victima.correo, CUENTAS.victima.password, IP(13)));
-  const iguales = JSON.stringify(a.cuerpo) === JSON.stringify(b.cuerpo) && JSON.stringify(b.cuerpo) === JSON.stringify(d.cuerpo);
-  defensa(`Mismo código y mensaje en los tres casos (${iguales ? 'idénticos' : 'DIFERENTES'}) y tiempos parecidos: ${[a, b, d].map((r) => `${r.ms.toFixed(0)} ms`).join(' / ')}.`);
-  nota('bcrypt se ejecuta siempre, incluso si el correo no existe, para que el tiempo no delate nada.');
-  await pausa();
+  if (COMPLETO) {
+    siguiente('Enumeración de usuarios', '¿Se puede saber si un correo está registrado comparando las respuestas o su tiempo?');
+    const a = await atacar('Correo que NO existe', 'POST', '/auth/login', login('nadie.registrado@motocare.com', 'Moto#2026x', IP(13)));
+    const b = await atacar('Correo que existe, contraseña errónea', 'POST', '/auth/login', login(CUENTAS.tiendaA.correo, 'Moto#2026x', IP(13)));
+    const d = await atacar('Cuenta bloqueada, contraseña correcta', 'POST', '/auth/login', login(CUENTAS.victima.correo, CUENTAS.victima.password, IP(13)));
+    const iguales = JSON.stringify(a.cuerpo) === JSON.stringify(b.cuerpo) && JSON.stringify(b.cuerpo) === JSON.stringify(d.cuerpo);
+    defensa(`Misma respuesta en los tres casos (${iguales ? 'idénticas' : 'DIFERENTES'}) y tiempos parecidos: ${[a, b, d].map((r) => `${r.ms.toFixed(0)} ms`).join(' / ')}.`);
+    await pausa();
+  }
 
-  // 5 · Inyección
-  titulo('5', 'Inyección SQL y XSS', 'Entradas maliciosas en formularios y en la URL.');
-  await atacar("Correo = ' OR '1'='1' --", 'POST', '/auth/login', login("' OR '1'='1' --", 'x', IP(14)));
-  await atacar('Id de producto = 1 OR 1=1', 'GET', `/productos/${encodeURIComponent('1 OR 1=1')}/resenas`, { desde: IP(14) });
+  // Inyección
+  siguiente('Inyección SQL y XSS', 'Entradas maliciosas en los formularios.');
+  await atacar("Login con correo = ' OR '1'='1' --", 'POST', '/auth/login', login("' OR '1'='1' --", 'x', IP(14)));
+  if (COMPLETO) await atacar('Id de producto = 1 OR 1=1', 'GET', `/productos/${encodeURIComponent('1 OR 1=1')}/resenas`, { desde: IP(14) });
   await atacar('Registro con nombre <script>alert(1)</script>', 'POST', '/auth/register', {
     desde: IP(14),
     cuerpo: { nombres: '<script>alert(1)</script>', apellidos: 'Prueba', correo: 'xss.demo@motocare.com', password: 'Moto#Xss2026', rol: 'Comprador', ...(CAPTCHA_ACTIVO ? { turnstileToken: TOKEN_CAPTCHA } : {}) },
   });
-  defensa('Cada entrada se valida con un esquema estricto antes de llegar a la base de datos: 400, sin errores internos.');
-  nota('Además todas las consultas son parametrizadas: sqlmap no encontró parámetros inyectables.');
+  defensa('Validación estricta antes de la base de datos (400) y consultas parametrizadas.');
   await pausa();
 
-  // 6 · Control de acceso
-  titulo('6', 'Control de acceso', 'Tienda B, con una sesión válida, intenta hacer cosas que no le corresponden.');
+  // Control de acceso
+  siguiente('Control de acceso', 'Tienda B, con una sesión válida, intenta lo que no le corresponde.');
   const auth = { Authorization: `Bearer ${tokenTiendaB}` };
   await atacar(`Borrar el producto #${idProducto} de Tienda A`, 'DELETE', `/productos/${idProducto}`, { desde: IP(15), cabeceras: auth });
-  defensa('404: solo el dueño o un administrador puede borrarlo, y la respuesta no confirma que exista.');
-  await atacar('Entrar a la administración de usuarios', 'GET', '/admin/usuarios', { desde: IP(15), cabeceras: auth });
-  defensa('403: la ruta es solo para el rol Admin.');
+  defensa('404: solo el dueño o un administrador puede borrarlo.');
+  if (COMPLETO) {
+    await atacar('Entrar a la administración de usuarios', 'GET', '/admin/usuarios', { desde: IP(15), cabeceras: auth });
+    defensa('403: la ruta es solo para el rol Admin.');
+  }
   const [cab, carga, firma] = String(tokenTiendaB).split('.');
   const cargaFalsa = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(carga, 'base64url').toString()), rol: 'Admin' })).toString('base64url');
-  await atacar('Editar su propio JWT para decir rol "Admin"', 'GET', '/admin/usuarios', { desde: IP(15), cabeceras: { Authorization: `Bearer ${cab}.${cargaFalsa}.${firma}` } });
-  defensa('401: la firma HMAC-SHA256 del token ya no coincide; sin el secreto del servidor no se puede rehacer.');
+  await atacar('Editar su JWT para decir rol "Admin"', 'GET', '/admin/usuarios', { desde: IP(15), cabeceras: { Authorization: `Bearer ${cab}.${cargaFalsa}.${firma}` } });
+  defensa('401: la firma del token ya no coincide y sin el secreto del servidor no se puede rehacer.');
   await pausa();
 
-  // 7 · CORS y cabeceras
-  titulo('7', 'CORS y cabeceras HTTP', 'Una página maliciosa intenta usar la API desde el navegador de la víctima.');
-  await atacar('Petición con Origin: https://sitio-malicioso.example', 'GET', '/health', { desde: IP(16), cabeceras: { Origin: 'https://sitio-malicioso.example' } });
-  defensa('403: CORS solo autoriza al frontend propio.');
-  const h = await peticion('GET', '/health', { desde: IP(16) });
-  for (const nombre of ['content-security-policy', 'strict-transport-security', 'x-frame-options', 'x-content-type-options']) {
-    console.log(`   ${c.verde('✓')} ${nombre}: ${c.tenue(String(h.cabeceras[nombre]).slice(0, 90))}`);
+  if (COMPLETO) {
+    siguiente('CORS y cabeceras HTTP', 'Una página maliciosa intenta usar la API desde el navegador de la víctima.');
+    await atacar('Petición con Origin: https://sitio-malicioso.example', 'GET', '/health', { desde: IP(16), cabeceras: { Origin: 'https://sitio-malicioso.example' } });
+    const h = await peticion('GET', '/health', { desde: IP(16) });
+    for (const nombre of ['content-security-policy', 'strict-transport-security', 'x-frame-options', 'x-content-type-options']) {
+      console.log(`   ${c.verde('✓')} ${nombre}: ${c.tenue(String(h.cabeceras[nombre]).slice(0, 90))}`);
+    }
+    await pausa();
   }
-  console.log(`   ${h.cabeceras['x-powered-by'] ? c.rojo('✗ x-powered-by presente') : c.verde('✓ x-powered-by: ausente (no revela que es Express)')}`);
-  await pausa();
 
-  // 8 · Manipulación del log
-  titulo('8', 'Borrar el rastro en la auditoría', 'Alguien con acceso a la base de datos intenta ocultar el bloqueo de la cuenta de Laura.');
+  // Manipulación del log
+  siguiente('Borrar el rastro en la auditoría', 'Alguien con acceso a la base de datos intenta ocultar el bloqueo de la cuenta.');
   await conBd(async (bd) => {
     const fila = (await bd.query(
       `SELECT id, accion, resultado FROM "Auditoria" WHERE accion = 'CUENTA_BLOQUEADA' AND correo = $1 ORDER BY id DESC LIMIT 1`,
@@ -302,14 +312,13 @@ async function main() {
     } catch (error: any) {
       console.log(`   ${c.azul('←')} ${c.rojo(error.message)}`);
     }
-    defensa('El trigger solo permite insertar: UPDATE, DELETE y TRUNCATE se rechazan.');
-    await pausa('Enter: ahora como dueño de la base, desactivando el trigger');
+    defensa('La tabla es de solo inserción. Como dueño de la base, el atacante desactiva el trigger y la cambia:');
 
     fs.writeFileSync(RESPALDO, JSON.stringify(fila));
-    console.log(`\n   ${c.azul('→')} ALTER TABLE "Auditoria" DISABLE TRIGGER USER; UPDATE … SET accion = 'LOGIN', resultado = 'EXITO' WHERE id = ${fila.id}`);
+    console.log(`\n   ${c.azul('→')} UPDATE "Auditoria" SET accion = 'LOGIN', resultado = 'EXITO' WHERE id = ${fila.id}`);
     await reescribirRegistro(bd, fila.id, 'LOGIN', 'EXITO');
     console.log(`   ${c.azul('←')} ${c.amarillo('UPDATE 1')} ${c.tenue('(el bloqueo ahora parece un login exitoso)')}`);
-    defensa(`El monitor marca la cadena como ALTERADA en el registro #${fila.id}: sin la clave HMAC no se puede recalcular.`);
+    defensa(`Mira el monitor: la cadena HMAC marca el registro #${fila.id} como alterado.`);
   });
   await pausa('Enter para restaurar el registro y terminar');
   await restaurarLog(true);

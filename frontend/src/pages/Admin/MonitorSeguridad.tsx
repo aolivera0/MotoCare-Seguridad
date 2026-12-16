@@ -207,7 +207,7 @@ export default function MonitorSeguridad() {
             ? 'border-[var(--border-color)] bg-white'
             : integridad.integra
               ? 'border-emerald-200 bg-emerald-50'
-              : 'border-red-300 bg-red-50 monitor-alerta'
+              : 'border-red-500 bg-red-100 monitor-alerta'
         }`}
       >
         <div>
@@ -218,6 +218,11 @@ export default function MonitorSeguridad() {
               : integridad.integra
                 ? `Íntegra · ${integridad.total} registros verificados`
                 : `ALTERADA · el registro #${integridad.primerRegistroInvalido} no coincide con su HMAC`}
+            {integridad && !integridad.integra && (
+              <span className="block text-sm font-medium mt-1">
+                Lo que muestra la tabla de abajo es lo que se registró en su momento; en la base de datos ese registro ya fue cambiado.
+              </span>
+            )}
           </p>
         </div>
         <p className="text-sm text-[var(--text-muted)] max-w-md">
@@ -241,7 +246,8 @@ export default function MonitorSeguridad() {
 
       {/* Eventos */}
       <div className="bg-white rounded-xl border border-[var(--border-color)] shadow-sm overflow-hidden">
-        <div className="grid grid-cols-[5.5rem_1fr_9rem_9rem] gap-3 px-4 py-3 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] border-b border-[var(--border-color)]">
+        <div className="grid grid-cols-[3.5rem_5.5rem_1fr_9rem_9rem] gap-3 px-4 py-3 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] border-b border-[var(--border-color)]">
+          <span>Nº</span>
           <span>Hora</span>
           <span>Evento</span>
           <span>Resultado</span>
@@ -251,13 +257,15 @@ export default function MonitorSeguridad() {
         <ul>
           {eventos.map((e) => {
             const estilo = estiloDe(e);
+            const alterado = integridad?.primerRegistroInvalido === e.id;
             return (
               <li
                 key={e.id}
-                className={`grid grid-cols-[5.5rem_1fr_9rem_9rem] gap-3 items-center px-4 py-3 border-b border-[var(--border-color)] border-l-4 ${estilo.fila} ${
-                  nuevos.has(e.id) ? 'monitor-nuevo' : ''
+                className={`grid grid-cols-[3.5rem_5.5rem_1fr_9rem_9rem] gap-3 items-center px-4 py-3 border-b border-[var(--border-color)] border-l-4 ${estilo.fila} ${
+                  alterado ? 'bg-red-50 monitor-alerta' : nuevos.has(e.id) ? 'monitor-nuevo' : ''
                 }`}
               >
+                <span className={`font-mono text-sm font-semibold ${alterado ? 'text-red-700' : 'text-[var(--text-muted)]'}`}>#{e.id}</span>
                 <span className="font-mono text-sm text-[var(--text-muted)]">{hora(e.fecha)}</span>
                 <div className="min-w-0">
                   <p className="font-semibold truncate">
@@ -269,7 +277,9 @@ export default function MonitorSeguridad() {
                     {e.recurso && <span className="font-mono text-xs ml-2 opacity-70">{e.recurso}</span>}
                   </p>
                 </div>
-                <span className={`justify-self-start px-2.5 py-1 rounded-full text-xs font-semibold ${estilo.insignia}`}>{estilo.etiqueta}</span>
+                <span className={`justify-self-start px-2.5 py-1 rounded-full text-xs font-semibold ${alterado ? 'bg-red-600 text-white' : estilo.insignia}`}>
+                  {alterado ? 'Alterado en la BD' : estilo.etiqueta}
+                </span>
                 <span className="font-mono text-sm">{ip(e.ip)}</span>
               </li>
             );
