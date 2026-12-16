@@ -1,6 +1,6 @@
 import express, { Application, Request, Response, NextFunction } from 'express';
 import cors from 'cors';
-import 'dotenv/config'; // Maneja las variables de entorno automáticamente
+import { config } from './config/env'; // RNF-01: entorno validado (reemplaza 'dotenv/config')
 
 import healthRoutes from './routes/health.routes';
 import authRoutes from './routes/auth.routes';
@@ -14,8 +14,10 @@ import resenasRoutes from './routes/resenas.routes';
 const app: Application = express();
 
 // Middlewares Globales
-app.use(cors());
-app.use(express.json()); // Parseo de JSON en body
+// CORS limitado al frontend oficial (antes aceptaba cualquier origen)
+app.use(cors({ origin: config.FRONTEND_URL }));
+app.disable('x-powered-by');
+app.use(express.json({ limit: '10kb' })); // Parseo de JSON en body (con límite de tamaño)
 
 // Iniciar el Worker en Segundo Plano (Mantenimiento PRO)
 MantenimientoWorker.iniciarWorker();

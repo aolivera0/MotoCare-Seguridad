@@ -352,3 +352,29 @@ Diseño de interfaz de usuario enfocado en la experiencia del comprador y el pan
 
 ---
 *Desarrollado para la fase de Implementación y Diseño del Proyecto de Ingeniería de Software II.*
+
+---
+
+### 8. 🔐 Seguridad: RNF-01, RNF-08 y RNF-14
+
+Implementado sobre el análisis de requisitos no funcionales de seguridad. El detalle técnico completo está en [`docs/INFORME-SEGURIDAD.md`](docs/INFORME-SEGURIDAD.md).
+
+| RNF | Qué cambió |
+|-----|------------|
+| **RNF-01** Gestión segura de secretos | `backend/src/config/env.ts` valida el entorno al arrancar; sin secretos de 256 bits el backend no inicia. `npm run secrets:generate` crea los `.env`. PostgreSQL solo en `127.0.0.1` y sin contraseña fija. `credenciales.txt` eliminado. |
+| **RNF-08** Recuperación con tokens de un solo uso | Token aleatorio de 256 bits, en BD solo su SHA-256, vence en 15 min, un solo uso, respuesta idéntica exista o no el correo, y el cambio de clave cierra todas las sesiones (`token_version`). |
+| **RNF-14** Doble factor TOTP | RFC 6238 con QR, secreto cifrado con AES-256-GCM, 10 códigos de respaldo, anti-reutilización y bloqueo tras 5 fallos. Obligatorio para Admin; opcional para los demás en **Seguridad**. |
+
+**Puesta en marcha (primera vez o tras actualizar):**
+
+```bash
+npm install && (cd backend && npm install) && (cd frontend && npm install)
+cd backend && npm run secrets:generate   # crea .env y backend/.env con secretos aleatorios
+cd .. && sudo docker compose down -v      # SOLO si ya tenías la BD con la contraseña antigua
+sudo docker compose up -d
+cd backend && npm run db:init && npm run db:seed
+npm run test:security                     # 41 pruebas automatizadas (luego: npm run db:seed)
+cd .. && npm run dev
+```
+
+> Las cuentas de prueba siguen siendo las del `seed.sql`. Al entrar como Admin por primera vez se pide configurar la app autenticadora. En desarrollo, sin SendGrid, los correos de recuperación se guardan en `backend/.mail-outbox/`.

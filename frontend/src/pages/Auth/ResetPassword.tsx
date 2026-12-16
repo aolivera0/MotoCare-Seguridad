@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import AuthLayout from "../../components/Layout/AuthLayout";
 import { resetPassword } from "../../services/auth.service";
@@ -7,7 +7,17 @@ export default function ResetPassword() {
   const navigate = useNavigate();
 
   const [searchParams] = useSearchParams();
-  const token = searchParams.get("token");
+  // RNF-08: el token se lee UNA vez y se guarda en memoria.
+  const [token] = useState(() => searchParams.get("token"));
+
+  // RNF-08: se borra el token de la barra de direcciones para que no quede en
+  // el historial del navegador, en marcadores ni en capturas de pantalla.
+  useEffect(() => {
+    if (searchParams.has("token")) {
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const [password, setPassword] = useState("");
   const [confirmarPassword, setConfirmarPassword] = useState("");
@@ -42,7 +52,10 @@ export default function ResetPassword() {
         password,
       });
 
-      setMensaje("Contraseña actualizada correctamente.");
+      // El backend invalidó todas las sesiones anteriores (token_version + 1)
+      localStorage.removeItem("token");
+      localStorage.removeItem("usuario");
+      setMensaje("Contraseña actualizada correctamente. Inicia sesión con tu nueva contraseña.");
 
       setTimeout(() => {
         navigate("/login");

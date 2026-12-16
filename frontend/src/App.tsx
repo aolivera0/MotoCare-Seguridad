@@ -12,6 +12,7 @@ import MisProductos from './pages/Vendedor/MisProductos';
 import MisVentas from './pages/Vendedor/MisVentas';
 import MisCompras from './pages/Comprador/MisCompras';
 import AdminDashboard from './pages/Admin/Dashboard';
+import Seguridad from './pages/Cuenta/Seguridad'; // RNF-14
 
 function App() {
   return (
@@ -35,6 +36,8 @@ function App() {
         <Route path="/vendedor/mis-ventas" element={<MisVentas />} />
         <Route path="/admin/dashboard" element={<AdminDashboard />} />
         <Route path="/checkout" element={<Checkout />} />
+        {/* RNF-14: verificación en dos pasos (todos los roles) */}
+        <Route path="/cuenta/seguridad" element={<Seguridad />} />
       </Route>
     </Routes>
   );

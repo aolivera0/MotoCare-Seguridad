@@ -1,8 +1,10 @@
 import { db } from '../utils/db';
 import MercadoPagoConfig, { Preference, Payment } from 'mercadopago';
+import { config } from '../config/env'; // RNF-01
 
 const mercadoPagoConfig = new MercadoPagoConfig({
-  accessToken: process.env.MP_ACCESS_TOKEN || 'TEST-1234567890'
+  // RNF-01: sin token por defecto embebido. Vacío => modo simulación (ver generarPreferenciaPago)
+  accessToken: config.MP_ACCESS_TOKEN ?? ''
 });
 
 const preferenceClient = new Preference(mercadoPagoConfig);
@@ -149,12 +151,12 @@ export const crearPedido = async (datos: CrearPedidoInput) => {
 export const generarPreferenciaPago = async (pedidoId: number, idComprador: number, detalles: DetallePedidoInput[]) => {
   try {
     // Si no tenemos token de MercadoPago real (modo demo/prueba)
-    if (!process.env.MP_ACCESS_TOKEN || process.env.MP_ACCESS_TOKEN === 'TEST-1234567890') {
+    if (!config.MP_ACCESS_TOKEN) {
       console.log('Modo Demo: Simulando Preferencia de MercadoPago...');
       return {
         id: `mock_preference_${pedidoId}`,
         // Esto redirigirá de una vez como si hubiera pagado exitosamente
-        init_point: 'http://localhost:5173/catalogo?pago=exitoso'
+        init_point: `${config.FRONTEND_URL}/catalogo?pago=exitoso`
       };
     }
 

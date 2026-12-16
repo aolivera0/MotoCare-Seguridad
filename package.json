@@ -10,7 +10,9 @@
     "dev:backend": "cd backend && npm run dev",
     "dev:frontend": "cd frontend && npm run dev",
     "dev": "concurrently -c \"cyan.bold,blue.bold\" -n \"BACKEND,FRONTEND\" \"npm run dev:backend\" \"npm run dev:frontend\"",
-    "start": "npm run db:up && npm run dev"
+    "start": "npm run db:up && npm run dev",
+    "secrets:generate": "cd backend && npm run secrets:generate",
+    "db:migrate": "cd backend && npm run db:migrate"
   },
   "keywords": [],
   "author": "",
