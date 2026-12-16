@@ -17,6 +17,11 @@ process.env.AUDIT_HMAC_KEY = '6d6f746f636172652d61756469746f7269612d707275656261
 // El 2FA obligatorio del administrador (RNF-03) tiene sus propias pruebas (npm run test:security);
 // aquí se desactiva para que estas pruebas puedan iniciar sesión como administrador en un paso.
 process.env.MFA_REQUIRED_ROLES = '';
+// Todas las peticiones de Jest llegan desde la misma IP: el rate limiting se sube aquí y se
+// prueba aparte en rnf-rate-limit.test.ts. Sin TURNSTILE_SECRET el CAPTCHA no se exige.
+process.env.RATE_LIMIT_AUTH_MAX = '100000';
+process.env.RATE_LIMIT_GLOBAL_MAX = '100000';
+process.env.TURNSTILE_SECRET = '';
 
 // Servicios externos desactivados: MercadoPago en modo demo, sin correo real y sin S3.
 process.env.MP_ACCESS_TOKEN = '';

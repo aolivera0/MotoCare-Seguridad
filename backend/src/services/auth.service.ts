@@ -22,6 +22,22 @@ const BCRYPT_COST = 10;
  */
 const HASH_SEÑUELO = bcrypt.hashSync(generarTokenAleatorio(16), BCRYPT_COST);
 
+/** Mensaje idéntico para correo inexistente, contraseña errónea y cuenta bloqueada (anti-enumeración). */
+export const CREDENCIALES_INVALIDAS = 'Credenciales incorrectas';
+
+/**
+ * Login rechazado. Al cliente siempre le llega el mismo 401 y el mismo mensaje;
+ * `motivo` es solo para el registro de auditoría (RNF-10), que sí distingue los casos
+ * para poder detectar fuerza bruta y cuentas bloqueadas.
+ */
+export class CredencialesInvalidasError extends HttpError {
+  constructor(
+    public readonly motivo: 'correo no registrado' | 'contraseña incorrecta' | 'cuenta bloqueada' | 'bloqueo activado',
+  ) {
+    super(401, CREDENCIALES_INVALIDAS);
+  }
+}
+
 export interface UsuarioToken {
   id_usuario: number;
   rol: string;
@@ -29,6 +45,10 @@ export interface UsuarioToken {
 }
 
 export class AuthService {
+  // Bloqueo por fuerza bruta a nivel de cuenta: 5 contraseñas erróneas seguidas → 15 minutos.
+  static readonly MAX_INTENTOS = 5;
+  static readonly BLOQUEO_MS = 15 * 60 * 1000;
+
   // -------------------------------------------------------------------------
   // Emisión de tokens
   // -------------------------------------------------------------------------
@@ -102,17 +122,49 @@ export class AuthService {
   static async login(data: LoginInput) {
     const result = await db.query(
       `SELECT id_usuario, nombres, apellidos, correo, password_hash, rol, estado, created_at,
-              token_version, totp_habilitado
+              token_version, totp_habilitado, intentos_fallidos, bloqueado_hasta
          FROM "Usuario" WHERE lower(correo) = $1`,
       [data.correo]
     );
 
     const usuario = result.rows[0];
 
-    // Se compara SIEMPRE contra un hash (real o señuelo) para igualar tiempos.
+    // Se compara SIEMPRE contra un hash (real o señuelo) para igualar tiempos: ni un correo
+    // inexistente ni una cuenta bloqueada responden más rápido que una contraseña errónea.
     const passwordValida = await bcrypt.compare(data.password, usuario?.password_hash ?? HASH_SEÑUELO);
-    if (!usuario || !passwordValida) {
-      throw new HttpError(401, 'Credenciales incorrectas');
+    if (!usuario) {
+      throw new CredencialesInvalidasError('correo no registrado');
+    }
+
+    // Cuenta bloqueada: se niega el acceso aunque la contraseña sea correcta, con la misma respuesta.
+    if (usuario.bloqueado_hasta && new Date(usuario.bloqueado_hasta) > new Date()) {
+      throw new CredencialesInvalidasError('cuenta bloqueada');
+    }
+
+    if (!passwordValida) {
+      // Contraseña incorrecta: incrementar el contador y bloquear al alcanzar el umbral.
+      const intentos = (usuario.intentos_fallidos ?? 0) + 1;
+      if (intentos >= AuthService.MAX_INTENTOS) {
+        const bloqueoHasta = new Date(Date.now() + AuthService.BLOQUEO_MS);
+        await db.query(
+          'UPDATE "Usuario" SET intentos_fallidos = 0, bloqueado_hasta = $1 WHERE id_usuario = $2',
+          [bloqueoHasta, usuario.id_usuario]
+        );
+        throw new CredencialesInvalidasError('bloqueo activado');
+      }
+      await db.query(
+        'UPDATE "Usuario" SET intentos_fallidos = $1 WHERE id_usuario = $2',
+        [intentos, usuario.id_usuario]
+      );
+      throw new CredencialesInvalidasError('contraseña incorrecta');
+    }
+
+    // Contraseña correcta: limpiar contador y bloqueo.
+    if (usuario.intentos_fallidos !== 0 || usuario.bloqueado_hasta !== null) {
+      await db.query(
+        'UPDATE "Usuario" SET intentos_fallidos = 0, bloqueado_hasta = NULL WHERE id_usuario = $1',
+        [usuario.id_usuario]
+      );
     }
 
     if (usuario.estado === 'Suspendido') {
@@ -130,7 +182,7 @@ export class AuthService {
       };
     }
 
-    const { password_hash, token_version, ...usuarioSinPassword } = usuario;
+    const { password_hash, token_version, intentos_fallidos, bloqueado_hasta, ...usuarioSinPassword } = usuario;
     return { usuario: usuarioSinPassword, token: AuthService.emitirSesion(usuario) };
   }
 

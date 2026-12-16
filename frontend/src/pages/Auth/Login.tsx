@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import AuthLayout from '../../components/Layout/AuthLayout';
+import Turnstile from '../../components/Turnstile';
 import {
   login,
   verificarSegundoFactor,
@@ -19,6 +20,7 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [cargando, setCargando] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState('');
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
@@ -62,6 +64,7 @@ export default function Login() {
       const response = await login({
         correo,
         password,
+        turnstileToken: turnstileToken || undefined,
       });
       const data: RespuestaLogin = response.data;
 
@@ -288,6 +291,8 @@ export default function Login() {
             </Link>
           </div>
         </div>
+
+        <Turnstile onVerify={setTurnstileToken} />
 
         <div className="pt-2">
           <button

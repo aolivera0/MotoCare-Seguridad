@@ -1,0 +1,79 @@
+import { useEffect, useRef } from 'react';
+
+const SCRIPT_SRC = 'https://challenges.cloudflare.com/turnstile/v0/api.js';
+const SCRIPT_ID = 'cf-turnstile-script';
+
+// Site key de Turnstile. Si está vacía, el widget NO se renderiza (soft-bypass en dev).
+const SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined;
+
+declare global {
+  interface Window {
+    turnstile?: {
+      render: (el: HTMLElement, opts: Record<string, unknown>) => string;
+      remove: (id: string) => void;
+    };
+  }
+}
+
+/** Carga el script de Turnstile una sola vez. */
+function cargarScript(): Promise<void> {
+  return new Promise((resolve) => {
+    if (document.getElementById(SCRIPT_ID)) {
+      resolve();
+      return;
+    }
+    const script = document.createElement('script');
+    script.id = SCRIPT_ID;
+    script.src = SCRIPT_SRC;
+    script.async = true;
+    script.defer = true;
+    script.onload = () => resolve();
+    document.head.appendChild(script);
+  });
+}
+
+interface TurnstileProps {
+  /** Se llama con el token cuando el usuario resuelve el desafío. */
+  onVerify: (token: string) => void;
+}
+
+/**
+ * Renderiza el widget de Cloudflare Turnstile.
+ * Si VITE_TURNSTILE_SITE_KEY está vacía, no renderiza nada (dev sin llaves).
+ */
+export default function Turnstile({ onVerify }: TurnstileProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const widgetIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!SITE_KEY) {
+      return; // Soft-bypass: sin site key no mostramos el widget.
+    }
+
+    let cancelado = false;
+
+    cargarScript().then(() => {
+      if (cancelado || !containerRef.current || !window.turnstile) {
+        return;
+      }
+      widgetIdRef.current = window.turnstile.render(containerRef.current, {
+        sitekey: SITE_KEY,
+        callback: (token: string) => onVerify(token),
+      });
+    });
+
+    return () => {
+      cancelado = true;
+      if (widgetIdRef.current && window.turnstile) {
+        window.turnstile.remove(widgetIdRef.current);
+        widgetIdRef.current = null;
+      }
+    };
+  }, [onVerify]);
+
+  if (!SITE_KEY) {
+    return null;
+  }
+
+  return <div ref={containerRef} className="flex justify-center my-2" />;
+}

@@ -92,6 +92,14 @@ const esquemaEntorno = z
     MFA_REQUIRED_ROLES: z.string().default('Admin'),
     /** Nombre del emisor que verá el usuario en Google Authenticator / Authy. */
     TOTP_ISSUER: z.string().default('MotoCare'),
+    /** Rate limiting (RNF-07): peticiones por IP y por ventana a los endpoints de autenticación. */
+    RATE_LIMIT_AUTH_MAX: z.coerce.number().int().min(1).default(5),
+    /** Rate limiting: peticiones por IP y por ventana al resto de la API. */
+    RATE_LIMIT_GLOBAL_MAX: z.coerce.number().int().min(1).default(100),
+    /** Duración de la ventana del rate limiting, en minutos. */
+    RATE_LIMIT_WINDOW_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
+    /** Clave secreta de Cloudflare Turnstile (RNF-01 · CAPTCHA). Vacía: verificación omitida. */
+    TURNSTILE_SECRET: z.string().optional(),
 
     // --- Servicios externos (opcionales: sin ellos se usa modo simulación) ----
     SENDGRID_API_KEY: z.string().optional(),

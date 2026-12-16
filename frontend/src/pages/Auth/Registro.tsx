@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import AuthLayout from '../../components/Layout/AuthLayout';
+import Turnstile from '../../components/Turnstile';
 import { register } from "../../services/auth.service";
 
 export default function Registro() {
   const [rol, setRol] = useState<'Comprador' | 'Vendedor'>('Comprador');
+  const [turnstileToken, setTurnstileToken] = useState('');
   const [formData, setFormData] = useState({
     nombres: '',
     apellidos: '',
@@ -40,6 +42,7 @@ export default function Registro() {
         correo: formData.correo,
         password: formData.password,
         rol: rol,
+        turnstileToken: turnstileToken || undefined,
       });
 
       alert('¡Registro exitoso! ' + (rol === 'Vendedor' ? 'Tu cuenta de vendedor está en espera de aprobación por un administrador.' : 'Ya puedes iniciar sesión.'));
@@ -196,6 +199,8 @@ export default function Registro() {
             Acepto los <a href="#" className="text-blue-600 hover:underline">Términos y Condiciones</a>
           </label>
         </div>
+
+        <Turnstile onVerify={setTurnstileToken} />
 
         <div>
           <button

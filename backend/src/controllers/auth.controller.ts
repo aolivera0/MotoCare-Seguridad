@@ -1,11 +1,26 @@
 import { Request, Response, NextFunction } from 'express';
-import { AuthService } from '../services/auth.service';
+import { AuthService, CredencialesInvalidasError } from '../services/auth.service';
 import { MfaService } from '../services/mfa.service';
 import { HttpError } from '../utils/http-error';
 import { auditar } from '../services/auditoria.service';
+import { verificarTurnstile } from '../utils/turnstile';
 
 /** RNF-10: motivo de un fallo para el registro de auditoría (el mensaje si es esperado, nunca datos del usuario). */
-const motivo = (error: unknown) => (error instanceof HttpError ? error.message : 'error interno');
+const motivo = (error: unknown) => {
+  if (error instanceof CredencialesInvalidasError) return error.motivo; // al cliente le llega siempre el mismo 401
+  return error instanceof HttpError ? error.message : 'error interno';
+};
+
+/**
+ * RNF-01 · CAPTCHA: valida el token de Cloudflare Turnstile antes de tocar la base de datos.
+ * Si falla, responde 400, lo registra en la auditoría y devuelve false.
+ */
+const superaCaptcha = async (req: Request, res: Response, accion: 'LOGIN' | 'REGISTRO') => {
+  if (await verificarTurnstile(req.body.turnstileToken, req.ip)) return true;
+  await auditar(req, { accion, resultado: 'FALLO', correo: req.body.correo, detalle: { motivo: 'verificación anti-bot fallida' } });
+  res.status(400).json({ status: 'error', message: 'Verificación anti-bot fallida.' });
+  return false;
+};
 
 /** Si el error es esperado (HttpError) responde con su código; si no, lo delega al manejador global. */
 const responderError = (error: unknown, res: Response, next: NextFunction) => {
@@ -17,6 +32,7 @@ const responderError = (error: unknown, res: Response, next: NextFunction) => {
 
 export const register = async (req: Request, res: Response, next: NextFunction) => {
   try {
+    if (!(await superaCaptcha(req, res, 'REGISTRO'))) return;
     const nuevoUsuario = await AuthService.register(req.body);
     await auditar(req, {
       accion: 'REGISTRO', resultado: 'EXITO', id_usuario: nuevoUsuario.id_usuario, correo: nuevoUsuario.correo,
@@ -40,6 +56,7 @@ export const register = async (req: Request, res: Response, next: NextFunction) 
 
 export const login = async (req: Request, res: Response, next: NextFunction) => {
   try {
+    if (!(await superaCaptcha(req, res, 'LOGIN'))) return;
     const result = await AuthService.login(req.body);
     // RNF-10: con 2FA, la contraseña correcta todavía no es una sesión; se registra en qué paso quedó.
     const sesion = 'usuario' in result
@@ -56,6 +73,12 @@ export const login = async (req: Request, res: Response, next: NextFunction) => 
   } catch (error) {
     // RNF-10: el correo se guarda también cuando falla, para detectar fuerza bruta. La contraseña, nunca.
     await auditar(req, { accion: 'LOGIN', resultado: 'FALLO', correo: req.body.correo, detalle: { motivo: motivo(error) } });
+    if (error instanceof CredencialesInvalidasError && error.motivo === 'bloqueo activado') {
+      await auditar(req, {
+        accion: 'CUENTA_BLOQUEADA', resultado: 'EXITO', correo: req.body.correo,
+        detalle: { intentos: AuthService.MAX_INTENTOS, minutos: AuthService.BLOQUEO_MS / 60_000 },
+      });
+    }
     responderError(error, res, next);
   }
 };

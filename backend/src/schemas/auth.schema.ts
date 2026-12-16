@@ -1,6 +1,12 @@
 import { z } from 'zod';
 import { correo, nombrePersona, cabeEnBcrypt, MENSAJE_BCRYPT } from './common.schema';
 
+/**
+ * RNF-01 · Token de Cloudflare Turnstile. Opcional en el esquema: sin TURNSTILE_SECRET
+ * (desarrollo) el widget no se muestra; con él, el controlador exige un token válido.
+ */
+const turnstileToken = z.string().max(2048, 'Token anti-bot inválido').optional();
+
 /** Contraseña nueva (registro y restablecimiento). */
 const passwordNueva = z
   .string({ message: 'La contraseña es requerida' })
@@ -16,14 +22,16 @@ export const registerSchema = z.strictObject({
   // Permitimos que el frontend elija Comprador o Vendedor. No Admin.
   rol: z.enum(['Comprador', 'Vendedor'], {
     message: 'El rol debe ser Comprador o Vendedor'
-  })
+  }),
+  turnstileToken,
 });
 
 export const loginSchema = z.strictObject({
   correo,
   password: z.string({ message: 'La contraseña es requerida' })
     .min(1, 'La contraseña es requerida')
-    .refine(cabeEnBcrypt, MENSAJE_BCRYPT)
+    .refine(cabeEnBcrypt, MENSAJE_BCRYPT),
+  turnstileToken,
 });
 
 export type RegisterInput = z.infer<typeof registerSchema>;

@@ -20,6 +20,7 @@ api.interceptors.request.use((config) => {
 export interface LoginData {
   correo: string;
   password: string;
+  turnstileToken?: string;
 }
 
 export interface RegisterData {
@@ -28,6 +29,7 @@ export interface RegisterData {
   correo: string;
   password: string;
   rol: "Comprador" | "Vendedor";
+  turnstileToken?: string;
 }
 
 export interface ForgotPasswordData {

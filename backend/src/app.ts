@@ -10,6 +10,7 @@ import { MantenimientoWorker } from './services/worker.service';
 import pedidosRoutes from './routes/pedidos.routes';
 import adminRoutes from './routes/admin.routes';
 import resenasRoutes from './routes/resenas.routes';
+import { authLimiter, globalLimiter } from './middlewares/rateLimit.middleware';
 
 const app: Application = express();
 
@@ -24,6 +25,19 @@ app.use(express.json({ limit: '10kb' })); // Parseo de JSON en body (con límite
 if (process.env.NODE_ENV !== 'test') {
   MantenimientoWorker.iniciarWorker();
 }
+
+// Detrás de un proxy/load balancer en producción: confiar en el primer hop
+// para que express-rate-limit vea la IP real del cliente (X-Forwarded-For).
+app.set('trust proxy', 1);
+
+// Rate limiting: montar ANTES de las rutas.
+// Limitador global laxo para toda la API.
+app.use('/api', globalLimiter);
+// Limitador estricto sobre los endpoints sensibles de autenticación.
+app.use('/api/auth/login', authLimiter);
+app.use('/api/auth/register', authLimiter);
+app.use('/api/auth/forgot-password', authLimiter);
+app.use('/api/auth/reset-password', authLimiter);
 
 // Rutas
 app.use('/api', healthRoutes);

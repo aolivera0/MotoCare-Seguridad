@@ -16,6 +16,10 @@
  */
 // Forzamos la bandeja de correo simulada (el token se lee del archivo .html)
 process.env.SENDGRID_API_KEY = '';
+// Estas pruebas cubren secretos, recuperación y 2FA: el rate limiting y el CAPTCHA se prueban en Jest.
+process.env.RATE_LIMIT_AUTH_MAX = '100000';
+process.env.RATE_LIMIT_GLOBAL_MAX = '100000';
+process.env.TURNSTILE_SECRET = '';
 process.env.NODE_ENV = 'test';
 
 import { spawn } from 'child_process';
