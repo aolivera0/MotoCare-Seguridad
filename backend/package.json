@@ -14,7 +14,8 @@
     "test:mail": "ts-node src/test-sendgrid.ts",
     "secrets:generate": "ts-node scripts/generate-secrets.ts",
     "test:security": "ts-node scripts/security-tests.ts",
-    "db:migrate": "ts-node scripts/run-init.ts --migrate-only"
+    "db:migrate": "ts-node scripts/run-init.ts --migrate-only",
+    "demo:ataques": "ts-node scripts/demo-ataques.ts"
   },
   "keywords": [],
   "author": "",
