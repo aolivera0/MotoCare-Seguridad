@@ -2,6 +2,7 @@
  * Rama de Amado: cabeceras HTTP seguras (Helmet), CORS por lista blanca y política de contraseñas.
  */
 import { api, unico, esperarEstado, cerrarConexiones } from '../helpers';
+import { ProductoService } from '../../src/services/productos.service';
 
 const FRONTEND = 'http://localhost:5173';
 const AJENO = 'https://sitio-malicioso.example';
@@ -38,6 +39,33 @@ describe('Cabeceras HTTP y CORS', () => {
       .send({ correo: 'a@b.co', password: 'x'.repeat(20_000) });
 
     esperarEstado(res, 413);
+  });
+});
+
+describe('Manejo de errores', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  test('H-04 · Un error interno responde un mensaje genérico, sin el texto de la base de datos', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    jest.spyOn(ProductoService, 'obtenerProductosPublicos')
+      .mockRejectedValue(new Error('relation "Producto" does not exist at character 15'));
+
+    const res = await api().get('/api/productos');
+
+    esperarEstado(res, 500);
+    expect(res.body).toEqual({ status: 'error', message: 'Error interno del servidor' });
+    expect(JSON.stringify(res.body)).not.toContain('Producto');
+  });
+
+  test('H-05 · Un origen CORS rechazado deja una línea en el log, sin traza', async () => {
+    const error = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const aviso = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    await api().get('/api/health').set('Origin', AJENO);
+
+    expect(error).not.toHaveBeenCalled();
+    expect(aviso).toHaveBeenCalledTimes(1);
+    expect(String(aviso.mock.calls[0][0])).not.toContain('\n    at ');
   });
 });
 

@@ -1,4 +1,5 @@
 import { db } from '../utils/db';
+import { HttpError } from '../utils/http-error';
 
 export class ResenaService {
   /**
@@ -15,7 +16,7 @@ export class ResenaService {
     `, [id_comprador, id_producto]);
 
     if (validacionCompra.rows.length === 0) {
-      throw new Error('Solo puedes calificar productos que hayas comprado.');
+      throw new HttpError(403, 'Solo puedes calificar productos que hayas comprado.');
     }
 
     // Insertar (o actualizar si ya había calificado)

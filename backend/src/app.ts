@@ -12,6 +12,7 @@ import pedidosRoutes from './routes/pedidos.routes';
 import adminRoutes from './routes/admin.routes';
 import resenasRoutes from './routes/resenas.routes';
 import { authLimiter, globalLimiter } from './middlewares/rateLimit.middleware';
+import { HttpError } from './utils/http-error';
 
 const app: Application = express();
 
@@ -94,11 +95,21 @@ app.use('/api/productos/:id_producto/resenas', resenasRoutes);
 
 // Manejo Global de Errores
 app.use((err: any, req: Request, res: Response, next: NextFunction) => {
-  console.error(err.stack);
-  res.status(err.status || 500).json({
-    status: 'error',
-    message: err.message || 'Error interno del servidor',
-  });
+  const status: number = err.status ?? err.statusCode ?? 500;
+
+  if (status >= 500) {
+    // El mensaje de un error inesperado puede contener SQL, nombres de tablas o rutas internas:
+    // se registra completo en el servidor y el cliente recibe un texto genérico.
+    console.error(err.stack ?? err);
+    return res.status(500).json({ status: 'error', message: 'Error interno del servidor' });
+  }
+
+  // Errores esperados (origen CORS no permitido, JSON mal formado, cuerpo muy grande, HttpError):
+  // una línea sin traza, para que quien los provoque en masa no llene el log.
+  if (!(err instanceof HttpError)) {
+    console.warn(`[HTTP ${status}] ${req.method} ${req.originalUrl}: ${err.message}`);
+  }
+  res.status(status).json({ status: 'error', message: err.message });
 });
 
 export default app;

@@ -1,4 +1,5 @@
 import { db } from '../utils/db';
+import { HttpError } from '../utils/http-error';
 
 export class AdminService {
   /**
@@ -61,7 +62,7 @@ export class AdminService {
     `;
     const result = await db.query(query, [nuevo_estado, id_usuario]);
     if (result.rows.length === 0) {
-      throw new Error('Usuario no encontrado o no puede ser modificado');
+      throw new HttpError(404, 'Usuario no encontrado o no puede ser modificado');
     }
     return result.rows[0];
   }

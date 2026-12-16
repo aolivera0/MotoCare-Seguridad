@@ -64,7 +64,7 @@ export class ProductoService {
     `;
     const result = await db.query(query, [imagen_url, id_producto, id_vendedor]);
     if (result.rows.length === 0) {
-      throw new Error('Producto no encontrado o no tienes permisos para editarlo');
+      throw new HttpError(404, 'Producto no encontrado o no tienes permisos para editarlo');
     }
     return result.rows[0];
   }
@@ -191,7 +191,7 @@ export class ProductoService {
     `;
     const result = await db.query(query, [id_producto]);
     if (result.rows.length === 0) {
-      throw new Error('Producto no encontrado');
+      throw new HttpError(404, 'Producto no encontrado');
     }
     return result.rows[0];
   }
