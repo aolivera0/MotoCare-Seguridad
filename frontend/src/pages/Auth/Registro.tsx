@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import AuthLayout from '../../components/Layout/AuthLayout';
+import TurnstileWidget from '../../components/TurnstileWidget';
 import { register } from "../../services/auth.service";
 
 export default function Registro() {
@@ -16,6 +17,7 @@ export default function Registro() {
   const [cargando, setCargando] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   const navigate = useNavigate();
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -40,6 +42,7 @@ export default function Registro() {
         correo: formData.correo,
         password: formData.password,
         rol: rol,
+        turnstileToken: captchaToken || undefined,
       });
 
       alert('¡Registro exitoso! ' + (rol === 'Vendedor' ? 'Tu cuenta de vendedor está en espera de aprobación por un administrador.' : 'Ya puedes iniciar sesión.'));
@@ -196,6 +199,8 @@ export default function Registro() {
             Acepto los <a href="#" className="text-blue-600 hover:underline">Términos y Condiciones</a>
           </label>
         </div>
+
+        <TurnstileWidget onToken={setCaptchaToken} className="flex justify-center" />
 
         <div>
           <button

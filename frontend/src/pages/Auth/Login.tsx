@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import AuthLayout from '../../components/Layout/AuthLayout';
+import TurnstileWidget from '../../components/TurnstileWidget';
 import { login } from "../../services/auth.service";
 
 export default function Login() {
@@ -9,6 +10,7 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [cargando, setCargando] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   const navigate = useNavigate();
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -20,6 +22,7 @@ export default function Login() {
       const response = await login({
         correo,
         password,
+        turnstileToken: captchaToken || undefined,
       });
 
       // Guardar token y datos del usuario
@@ -126,6 +129,8 @@ export default function Login() {
             </Link>
           </div>
         </div>
+
+        <TurnstileWidget onToken={setCaptchaToken} className="flex justify-center" />
 
         <div className="pt-2">
           <button
