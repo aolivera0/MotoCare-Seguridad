@@ -69,9 +69,10 @@ if (process.env.NODE_ENV !== 'test') {
   MantenimientoWorker.iniciarWorker();
 }
 
-// Detrás de un proxy/load balancer en producción: confiar en el primer hop
-// para que express-rate-limit vea la IP real del cliente (X-Forwarded-For).
-app.set('trust proxy', 1);
+// X-Forwarded-For lo escribe quien envía la petición. Solo se le cree cuando hay un proxy
+// propio delante (TRUST_PROXY = número de saltos); si no, cualquiera evadiría el rate
+// limiting cambiando esa cabecera en cada intento. Por defecto no se confía en ella.
+app.set('trust proxy', config.TRUST_PROXY);
 
 // Rate limiting: montar ANTES de las rutas.
 // Limitador global laxo para toda la API.

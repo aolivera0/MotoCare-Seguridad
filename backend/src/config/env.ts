@@ -100,6 +100,11 @@ const esquemaEntorno = z
     RATE_LIMIT_GLOBAL_MAX: z.coerce.number().int().min(1).default(100),
     /** Duración de la ventana del rate limiting, en minutos. */
     RATE_LIMIT_WINDOW_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
+    /**
+     * Proxies inversos propios delante del backend (0 = ninguno). Con 0 la IP del cliente es
+     * la de la conexión y X-Forwarded-For se ignora; con N se confía en los N últimos saltos.
+     */
+    TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
     /** Clave secreta de Cloudflare Turnstile (RNF-01 · CAPTCHA). Vacía: verificación omitida. */
     TURNSTILE_SECRET: z.string().optional(),
 
